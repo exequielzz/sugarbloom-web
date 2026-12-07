@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block content %}
+<div style="margin-bottom:20px;">
+  <small style="color:var(--primary); font-weight:700;">INTEGRIDAD HISTÓRICA (PI-02)</small>
+  <h1 style="margin:4px 0 4px; font-size:26px;">Catálogo y Precios del Menú</h1>
+  <p style="color:var(--muted); margin:0;">Actualizar el precio vigente aquí no altera los montos de cotizaciones ya emitidas.</p>
+</div>
+
+<div class="card">
+  <table class="tabla-datos">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Producto / Servicio</th>
+        <th>Categoría</th>
+        <th>Precio Unitario Vigente</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in productos %}
+      <tr>
+        <td>#{{ p.id }}</td>
+        <td><strong>{{ p.nombre_producto }}</strong></td>
+        <td><span class="pill pill-amber">{{ p.categoria }}</span></td>
+        <td>
+          {% if puede_editar %}
+            <form method="post" action="{% url 'actualizar_precio_catalogo' p.id %}" style="display:flex; gap:8px; max-width:240px;">
+              {% csrf_token %}
+              <input type="number" name="precio_unitario" value="{{ p.precio_unitario }}" min="1">
+              <button type="submit" class="btn btn-primary" style="padding:8px 14px;">Guardar</button>
+            </form>
+          {% else %}
+            <strong>${{ p.precio_unitario }}</strong>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

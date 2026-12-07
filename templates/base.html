@@ -1,0 +1,45 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SugarBloom · Gestión de Banquetería</title>
+  <link rel="stylesheet" href="{% static 'css/sugarbloom.css' %}">
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-links">
+      <span class="brand">SugarBloom</span>
+      <a href="{% url 'agenda' %}" class="{% if request.resolver_match.url_name == 'agenda' or request.resolver_match.url_name == 'detalle_evento' %}active{% endif %}">Agenda</a>
+      <a href="{% url 'cotizaciones' %}" class="{% if request.resolver_match.url_name == 'cotizaciones' %}active{% endif %}">Cotizaciones</a>
+      <a href="{% url 'catalogo' %}" class="{% if request.resolver_match.url_name == 'catalogo' %}active{% endif %}">Catálogo / Menú</a>
+    </div>
+    <div style="display:flex; align-items:center; gap:12px;">
+      <span class="badge-rol">
+        {% if user.is_staff %}Dueña SugarBloom (Admin){% else %}Invitado Sin Permisos{% endif %}
+      </span>
+      <form action="{% url 'logout' %}" method="post" style="margin:0;">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-secondary" style="padding:6px 12px;">Salir</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="container">
+    {% if not user.is_staff %}
+      <div class="alert alert-error">
+        Control de Acceso OWASP (PS-02): Sesión en modo <strong>Invitado Sin Permisos</strong>. Creación de cotizaciones, registro de abonos y edición de precios están bloqueados.
+      </div>
+    {% endif %}
+
+    {% for message in messages %}
+      <div class="alert {% if message.tags == 'error' %}alert-error{% else %}alert-ok{% endif %}">
+        {{ message }}
+      </div>
+    {% endfor %}
+
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+{% block content %}
+<div style="margin-bottom:16px;">
+  <a href="{% url 'agenda' %}" class="btn btn-secondary">← Volver a la Agenda</a>
+</div>
+
+<div style="display:grid; grid-template-columns: 1.4fr 1fr; gap:20px;">
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:start;">
+      <div>
+        <small style="color:var(--primary); font-weight:700;">{{ evento.cotizacion.codigo }}</small>
+        <h1 style="margin:4px 0 8px;">{{ evento.cotizacion.cliente.nombre }}</h1>
+      </div>
+      <span class="pill {% if evento.saldo_pendiente == 0 %}pill-ok{% else %}pill-amber{% endif %}">
+        {% if evento.saldo_pendiente == 0 %}Pagado 100%{% else %}Saldo Pendiente{% endif %}
+      </span>
+    </div>
+
+    <p><strong>📅 Fecha y Hora:</strong> {{ evento.fecha_evento }} a las {{ evento.hora_entrega|time:"H:i" }} hrs</p>
+    <p><strong>📍 Dirección:</strong> {{ evento.direccion_entrega }}</p>
+    {% if evento.observaciones %}
+      <div style="background:#FAF5F7; padding:12px; border-radius:10px; margin:12px 0; font-size:14px;">
+        <strong>Observaciones:</strong> {{ evento.observaciones }}
+      </div>
+    {% endif %}
+
+    <h3 style="margin-top:22px;">Detalle del Menú Contratado</h3>
+    <table class="tabla-datos">
+      <thead>
+        <tr><th>Producto</th><th>Cant.</th><th>Precio Congelado</th><th>Subtotal</th></tr>
+      </thead>
+      <tbody>
+        {% for d in evento.cotizacion.detalles.all %}
+        <tr>
+          <td>{{ d.menu.nombre_producto }}</td>
+          <td>{{ d.cantidad_raciones }}</td>
+          <td>${{ d.precio_unitario_aplicado }}</td>
+          <td><strong>${{ d.subtotal }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;">Control de Pagos (HU-04)</h2>
+    <div style="background:#FAF5F7; padding:16px; border-radius:12px; margin-bottom:16px;">
+      <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+        <span>Total Evento:</span><strong>${{ evento.cotizacion.monto_total }}</strong>
+      </div>
+      <div style="display:flex; justify-content:space-between; margin-bottom:6px; color:var(--mint-text);">
+        <span>Total Abonado:</span><strong>${{ evento.total_abonado }}</strong>
+      </div>
+      <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;">
+      <div style="display:flex; justify-content:space-between; font-size:18px; color:var(--primary);">
+        <strong>Saldo Pendiente:</strong><strong>${{ evento.saldo_pendiente }}</strong>
+      </div>
+    </div>
+
+    {% if puede_editar and evento.saldo_pendiente > 0 %}
+      <button type="button" class="btn btn-primary" style="width:100%; justify-content:center; margin-bottom:18px;" onclick="document.getElementById('modal-abono').classList.add('open')">
+        + Registrar Abono Parcial
+      </button>
+    {% endif %}
+
+    <h4>Historial de Abonos</h4>
+    {% for p in evento.pagos.all %}
+      <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #F2ECEF; font-size:13px;">
+        <span>{{ p.fecha_pago }} · {{ p.get_metodo_pago_display }}</span>
+        <strong style="color:var(--mint-text);">+${{ p.monto_abonado }}</strong>
+      </div>
+    {% empty %}
+      <p style="color:var(--muted); font-size:13px;">Sin abonos registrados todavía.</p>
+    {% endfor %}
+  </div>
+</div>
+
+{% if puede_editar and evento.saldo_pendiente > 0 %}
+<div class="modal-backdrop" id="modal-abono">
+  <div class="modal-box" style="max-width:440px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0; color:var(--primary);">Registrar Abono</h3>
+      <button type="button" class="btn btn-secondary" style="padding:5px 10px;" onclick="document.getElementById('modal-abono').classList.remove('open')">✕</button>
+    </div>
+    <p style="font-size:13px; color:var(--muted);">Saldo máximo permitido: <strong>${{ evento.saldo_pendiente }}</strong></p>
+
+    <form method="post" action="{% url 'registrar_abono' evento.id %}">
+      {% csrf_token %}
+      <div style="margin-bottom:12px;">
+        <label>Monto del Abono (CLP) *</label>
+        <input type="number" name="monto_abonado" min="1" required placeholder="Ej: 150000">
+      </div>
+      <div style="margin-bottom:16px;">
+        <label>Método de Pago</label>
+        <select name="metodo_pago">
+          <option value="TRANSFERENCIA">Transferencia bancaria</option>
+          <option value="EFECTIVO">Efectivo</option>
+          <option value="DEBITO_CREDITO">Tarjeta débito/crédito</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Confirmar Pago</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

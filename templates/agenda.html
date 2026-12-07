@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+  <div>
+    <small style="color:var(--primary); font-weight:700; letter-spacing:0.5px;">PLANIFICA CADA CELEBRACIÓN</small>
+    <h1 style="margin:4px 0 0; font-size:26px;">Agenda digital — {{ nombre_mes }}</h1>
+  </div>
+  <div style="display:flex; gap:10px;">
+    <button type="button" class="btn btn-secondary" onclick="cambiarMes(-1)">‹ Mes anterior</button>
+    <button type="button" class="btn btn-secondary" onclick="cambiarMes(1)">Mes siguiente ›</button>
+    {% if puede_editar %}
+      <a href="{% url 'cotizaciones' %}?abrir=1" class="btn btn-primary">+ Nueva cotización</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <small>Eventos del mes</small>
+    <h2>{{ total_eventos }}</h2>
+  </div>
+  <div class="kpi-card">
+    <small>Con abono registrado</small>
+    <h2 style="color:var(--mint-text);">{{ abonos_pagados }}</h2>
+  </div>
+  <div class="kpi-card">
+    <small>Con saldo pendiente</small>
+    <h2 style="color:var(--amber-text);">{{ pagos_pendientes }}</h2>
+  </div>
+</div>
+
+<div class="card" style="padding:16px;">
+  <table class="cal-table">
+    <thead>
+      <tr>
+        <th>LUN</th><th>MAR</th><th>MIÉ</th><th>JUE</th><th>VIE</th><th>SÁB</th><th>DOM</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for semana in semanas %}
+      <tr>
+        {% for celda in semana %}
+        <td class="{% if celda.dia == 0 %}empty{% endif %}">
+          {% if celda.dia != 0 %}
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>{{ celda.dia }}</strong>
+              {% if celda.tiene_tope %}
+                <span class="tope-badge" title="Múltiples eventos en el mismo día (PF-03)">
+                  ⚠️ {{ celda.eventos|length }} eventos
+                </span>
+              {% endif %}
+            </div>
+            {% for ev in celda.eventos %}
+              <a href="{% url 'detalle_evento' ev.id %}" class="event-chip {% if ev.saldo_pendiente == 0 %}event-paid{% else %}event-pending{% endif %}">
+                {{ ev.hora_entrega|time:"H:i" }} · {{ ev.cotizacion.cliente.nombre }}
+              </a>
+            {% endfor %}
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+function cambiarMes(delta) {
+  let anio = {{ anio }};
+  let mes = {{ mes }} + delta;
+  if (mes < 1) { mes = 12; anio -= 1; }
+  if (mes > 12) { mes = 1; anio += 1; }
+  window.location.href = `?anio=${anio}&mes=${mes}`;
+}
+</script>
+{% endblock %}

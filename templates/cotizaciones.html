@@ -1,0 +1,216 @@
+{% extends 'base.html' %}
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+  <div>
+    <small style="color:var(--primary); font-weight:700;">GESTIÓN COMERCIAL (HU-01 / PI-01)</small>
+    <h1 style="margin:4px 0 0; font-size:26px;">Cotizaciones SugarBloom</h1>
+  </div>
+  {% if puede_editar %}
+    <button type="button" class="btn btn-primary" onclick="abrirModal()">+ Nueva cotización</button>
+  {% endif %}
+</div>
+
+<div class="card">
+  <table class="tabla-datos">
+    <thead>
+      <tr>
+        <th>Código</th>
+        <th>Cliente</th>
+        <th>Tipo</th>
+        <th>Emisión</th>
+        <th>Total</th>
+        <th>Estado</th>
+        <th>Acción</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in cotizaciones %}
+      <tr>
+        <td><strong>{{ c.codigo }}</strong></td>
+        <td>{{ c.cliente.nombre }}</td>
+        <td>{{ c.cliente.get_tipo_cliente_display }}</td>
+        <td>{{ c.fecha_emision }}</td>
+        <td><strong>${{ c.monto_total }}</strong></td>
+        <td>
+          <span class="pill {% if c.estado_cotizacion == 'APROBADA' %}pill-ok{% else %}pill-amber{% endif %}">
+            {{ c.get_estado_cotizacion_display }}
+          </span>
+        </td>
+        <td>
+          {% if c.evento %}
+            <a href="{% url 'detalle_evento' c.evento.id %}" class="btn btn-secondary" style="padding:5px 10px; font-size:12px;">Ver en Agenda</a>
+          {% else %}
+            <span style="color:var(--muted); font-size:12px;">En espera</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" style="text-align:center; color:var(--muted); padding:24px;">No hay cotizaciones registradas aún.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if puede_editar %}
+<div class="modal-backdrop" id="modal-cotizador">
+  <div class="modal-box">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h2 style="margin:0; color:var(--primary);">Nueva Cotización</h2>
+      <button type="button" class="btn btn-secondary" style="padding:6px 12px;" onclick="cerrarModal()">✕</button>
+    </div>
+
+    <form method="post" action="{% url 'crear_cotizacion' %}" id="form-cotizacion">
+      {% csrf_token %}
+      <div class="form-grid">
+        <div>
+          <label>Nombre del Cliente *</label>
+          <input type="text" name="nombre" id="cli-nombre" placeholder="Ej: Minera Taltal SpA" required>
+        </div>
+        <div>
+          <label>Correo o WhatsApp *</label>
+          <input type="text" name="contacto" placeholder="+56 9 8765 4321" required>
+        </div>
+        <div>
+          <label>Tipo de Cliente (Regla IVA)</label>
+          <select name="tipo_cliente" id="tipo-cliente" onchange="recalcularTotal()">
+            <option value="PARTICULAR">Particular (Valor Neto / Exento)</option>
+            <option value="EMPRESA">Empresa (+19% IVA desglosado)</option>
+          </select>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <div style="flex:1;">
+            <label>Fecha Evento *</label>
+            <input type="date" name="fecha_evento" id="cli-fecha" required>
+          </div>
+          <div style="flex:1;">
+            <label>Hora Entrega</label>
+            <input type="time" name="hora_entrega" value="17:30">
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <label>Dirección de Entrega *</label>
+        <input type="text" name="direccion" placeholder="Calle Prat 450, Taltal" required>
+      </div>
+
+      <div style="margin-bottom:16px;">
+        <label>Observaciones Logísticas</label>
+        <input type="text" name="observaciones" placeholder="Ej: Montaje salón principal">
+      </div>
+
+      <!-- Constructor dinámico con botón + Agregar -->
+      <div style="background:#FAF5F7; padding:14px; border-radius:12px; margin-bottom:16px;">
+        <label>Agregar Productos del Menú</label>
+        <div style="display:flex; gap:10px; margin-bottom:12px;">
+          <select id="select-producto" style="flex:2;">
+            {% for p in productos %}
+              <option value="{{ p.id }}" data-nombre="{{ p.nombre_producto }}" data-precio="{{ p.precio_unitario }}">
+                {{ p.nombre_producto }} — ${{ p.precio_unitario }} c/u
+              </option>
+            {% endfor %}
+          </select>
+          <input type="number" id="input-cantidad" value="10" min="1" style="flex:0.7;" placeholder="Cant.">
+          <button type="button" class="btn btn-primary" onclick="agregarFilaProducto()">+ Agregar</button>
+        </div>
+
+        <div id="lista-items-agregados"></div>
+      </div>
+
+      <div style="background:var(--surface); border:1px solid var(--border); padding:16px; border-radius:12px; display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+        <div>
+          <div style="font-size:13px; color:var(--muted);">
+            Subtotal: <strong id="ui-sub" style="color:var(--text);">$0</strong> · IVA (19%): <strong id="ui-iva" style="color:var(--text);">$0</strong>
+          </div>
+          <div style="font-size:13px; color:var(--mint-text); font-weight:700; margin-top:4px;">
+            Abono sugerido (50%): <span id="ui-abono">$0</span>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <small style="color:var(--muted); font-weight:700;">TOTAL COTIZACIÓN</small>
+          <div style="font-size:26px; font-weight:800; color:var(--primary);" id="ui-total">$0</div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary" onclick="copiarWhatsApp()">📋 Copiar para WhatsApp</button>
+        <div style="display:flex; gap:10px;">
+          <button type="submit" name="accion" value="pendiente" class="btn btn-amber">Guardar Pendiente</button>
+          <button type="submit" name="accion" value="aprobar" class="btn btn-primary">✓ Aprobar y Agendar</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+const modal = document.getElementById('modal-cotizador');
+function abrirModal() { modal.classList.add('open'); }
+function cerrarModal() { modal.classList.remove('open'); }
+
+if (new URLSearchParams(window.location.search).get('abrir') === '1') {
+  abrirModal();
+}
+
+function agregarFilaProducto() {
+  const sel = document.getElementById('select-producto');
+  const opt = sel.options[sel.selectedIndex];
+  const cant = parseInt(document.getElementById('input-cantidad').value) || 0;
+  if (!opt || cant <= 0) {
+    alert('Ingresa una cantidad mayor a 0.');
+    return;
+  }
+  const id = opt.value;
+  const nombre = opt.dataset.nombre;
+  const precio = parseInt(opt.dataset.precio);
+  const sub = precio * cant;
+
+  const fila = document.createElement('div');
+  fila.className = 'item-row';
+  fila.dataset.subtotal = sub;
+  fila.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#fff; padding:8px 12px; border-radius:8px; margin-bottom:6px; border:1px solid #EAE4E7;';
+  fila.innerHTML = `
+    <span><strong>${cant}x</strong> ${nombre} <small style="color:#6B6670;">($${precio.toLocaleString('es-CL')} c/u)</small></span>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <strong>$${sub.toLocaleString('es-CL')}</strong>
+      <input type="hidden" name="menu_id[]" value="${id}">
+      <input type="hidden" name="cantidad[]" value="${cant}">
+      <button type="button" onclick="this.closest('.item-row').remove(); recalcularTotal();" style="border:none; background:none; color:#C5221F; cursor:pointer; font-weight:700;">✕</button>
+    </div>
+  `;
+  document.getElementById('lista-items-agregados').appendChild(fila);
+  recalcularTotal();
+}
+
+// Si el usuario envía sin presionar "+ Agregar", agrega automáticamente el ítem seleccionado
+document.getElementById('form-cotizacion').addEventListener('submit', function() {
+  if (document.querySelectorAll('.item-row').length === 0) {
+    agregarFilaProducto();
+  }
+});
+
+function recalcularTotal() {
+  let sub = 0;
+  document.querySelectorAll('.item-row').forEach(r => sub += parseInt(r.dataset.subtotal) || 0);
+  const esEmpresa = document.getElementById('tipo-cliente').value === 'EMPRESA';
+  const iva = esEmpresa ? Math.round(sub * 0.19) : 0;
+  const total = sub + iva;
+
+  document.getElementById('ui-sub').innerText = '$' + sub.toLocaleString('es-CL');
+  document.getElementById('ui-iva').innerText = '$' + iva.toLocaleString('es-CL');
+  document.getElementById('ui-total').innerText = '$' + total.toLocaleString('es-CL');
+  document.getElementById('ui-abono').innerText = '$' + Math.round(total * 0.5).toLocaleString('es-CL');
+}
+
+function copiarWhatsApp() {
+  const cli = document.getElementById('cli-nombre').value || 'Cliente';
+  const fecha = document.getElementById('cli-fecha').value || 'por confirmar';
+  const total = document.getElementById('ui-total').innerText;
+  const abono = document.getElementById('ui-abono').innerText;
+  const msg = `Hola ${cli} 👋, te comparto tu cotización *SugarBloom* para el evento del *${fecha}*:\n• Total: *${total}*\n• Abono reserva (50%): *${abono}*\nQuedamos atentos para agendar tu fecha.`;
+  navigator.clipboard.writeText(msg);
+  alert('Resumen copiado listo para pegar en WhatsApp.');
+}
+</script>
+{% endif %}
+{% endblock %}
