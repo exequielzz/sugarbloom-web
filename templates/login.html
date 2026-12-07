@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SugarBloom · Iniciar Sesión</title>
+</head>
+<body style="font-family:system-ui,-apple-system,sans-serif; background:#FAF8F9; color:#1F1F24; display:flex; justify-content:center; align-items:center; min-height:100vh; margin:0;">
+  <form method="post" style="background:#FFFFFF; padding:32px; border-radius:16px; border:1px solid #EAE4E7; width:100%; max-width:360px; box-shadow:0 4px 16px rgba(31,31,36,0.05);">
+    {% csrf_token %}
+    <div style="font-size:12px; font-weight:700; color:#9E2A63; letter-spacing:0.5px;">BANQUETERÍA SUGARBLOOM</div>
+    <h1 style="margin:6px 0 8px; font-size:24px;">Iniciar sesión</h1>
+    <p style="color:#6B6670; font-size:14px; margin:0 0 20px;">Ingresa con tu cuenta de administración o invitado.</p>
+
+    {% if form.errors %}
+      <div style="background:#FCE8E6; color:#C5221F; padding:10px 12px; border-radius:10px; font-size:13px; font-weight:600; margin-bottom:14px;">
+        Usuario o contraseña incorrectos. Inténtalo nuevamente.
+      </div>
+    {% endif %}
+
+    <div style="margin-bottom:14px;">
+      <label for="id_username" style="display:block; font-size:13px; font-weight:600; margin-bottom:6px;">Usuario</label>
+      <input type="text" name="username" id="id_username" required autofocus style="width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid #D8D1D5; border-radius:10px; font-size:14px;">
+    </div>
+
+    <div style="margin-bottom:20px;">
+      <label for="id_password" style="display:block; font-size:13px; font-weight:600; margin-bottom:6px;">Contraseña</label>
+      <input type="password" name="password" id="id_password" required style="width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid #D8D1D5; border-radius:10px; font-size:14px;">
+    </div>
+
+    <button type="submit" style="width:100%; background:#9E2A63; color:#FFFFFF; border:none; padding:11px 16px; border-radius:10px; font-size:14px; font-weight:700; cursor:pointer;">
+      Entrar al sistema
+    </button>
+  </form>
+</body>
+</html>
