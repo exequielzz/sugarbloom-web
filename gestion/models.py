@@ -1,3 +1,110 @@
 from django.db import models
 
-# Create your models here.
+from decimal import Decimal
+from django.db import models
+from django.core.exceptions import ValidationError
+
+
+class Cliente(models.Model):
+    TIPO_CHOICES = [
+        ('PARTICULAR', 'Particular (Exento / Neto)'),
+        ('EMPRESA', 'Empresa (+19% IVA desglosado)'),
+    ]
+    rut_cliente = models.CharField(max_length=12, unique=True, blank=True, null=True)
+    nombre = models.CharField(max_length=100)
+    telefono = models.CharField(max_length=20, blank=True)
+    correo = models.EmailField(max_length=100, blank=True)
+    tipo_cliente = models.CharField(max_length=20, choices=TIPO_CHOICES, default='PARTICULAR')
+
+    def __str__(self):
+        return f"{self.nombre} ({self.get_tipo_cliente_display()})"
+
+
+class Menu(models.Model):
+    nombre_producto = models.CharField(max_length=100)
+    categoria = models.CharField(max_length=50, default='Banquetería')
+    descripcion = models.TextField(blank=True)
+    precio_unitario = models.PositiveIntegerField()
+    estado_producto = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"{self.nombre_producto} (${self.precio_unitario:,})"
+
+
+class Cotizacion(models.Model):
+    ESTADO_CHOICES = [
+        ('PENDIENTE', 'Pendiente'),
+        ('APROBADA', 'Aprobada y Agendada'),
+        ('RECHAZADA', 'Rechazada'),
+    ]
+    codigo = models.CharField(max_length=20, unique=True)  # Ej: COT-2026-054
+    cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name='cotizaciones')
+    fecha_emision = models.DateField(auto_now_add=True)
+    subtotal = models.PositiveIntegerField(default=0)
+    iva = models.PositiveIntegerField(default=0)
+    monto_total = models.PositiveIntegerField(default=0)
+    estado_cotizacion = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='PENDIENTE')
+
+    def recalcular_totales(self):
+        suma = sum(item.subtotal for item in self.detalles.all())
+        self.subtotal = suma
+        if self.cliente.tipo_cliente == 'EMPRESA':
+            self.iva = round(suma * 0.19)
+        else:
+            self.iva = 0
+        self.monto_total = self.subtotal + self.iva
+        self.save()
+
+
+class Detalle(models.Model):
+    cotizacion = models.ForeignKey(Cotizacion, on_delete=models.CASCADE, related_name='detalles')
+    menu = models.ForeignKey(Menu, on_delete=models.PROTECT)
+    cantidad_raciones = models.PositiveIntegerField()
+    # Congela el precio del menú al momento de cotizar (cumple PI-02)
+    precio_unitario_aplicado = models.PositiveIntegerField()
+    subtotal = models.PositiveIntegerField()
+
+    def save(self, *args, **kwargs):
+        if self.cantidad_raciones <= 0:
+            raise ValidationError("La cantidad debe ser mayor a cero.")  # Cumple PF-02
+        if not self.precio_unitario_aplicado:
+            self.precio_unitario_aplicado = self.menu.precio_unitario
+        self.subtotal = self.cantidad_raciones * self.precio_unitario_aplicado
+        super().save(*args, **kwargs)
+
+
+class Evento(models.Model):
+    cotizacion = models.OneToOneField(Cotizacion, on_delete=models.PROTECT, related_name='evento')
+    fecha_evento = models.DateField()
+    hora_entrega = models.TimeField()
+    direccion_entrega = models.CharField(max_length=200)
+    observaciones = models.TextField(blank=True)
+    estado_evento = models.CharField(max_length=30, default='AGENDADO')
+
+    @property
+    def total_abonado(self):
+        return sum(p.monto_abonado for p in self.pagos.all())
+
+    @property
+    def saldo_pendiente(self):
+        return max(self.cotizacion.monto_total - self.total_abonado, 0)
+
+
+class PagoAbono(models.Model):
+    METODO_CHOICES = [
+        ('TRANSFERENCIA', 'Transferencia bancaria'),
+        ('EFECTIVO', 'Efectivo'),
+        ('DEBITO_CREDITO', 'Tarjeta débito/crédito'),
+    ]
+    evento = models.ForeignKey(Evento, on_delete=models.CASCADE, related_name='pagos')
+    fecha_pago = models.DateField()
+    monto_abonado = models.PositiveIntegerField()
+    metodo_pago = models.CharField(max_length=30, choices=METODO_CHOICES, default='TRANSFERENCIA')
+
+    def clean(self):
+        if self.monto_abonado <= 0:
+            raise ValidationError("El monto del abono debe ser mayor a $0.")
+        if self.monto_abonado > self.evento.saldo_pendiente:
+            raise ValidationError(
+                f"El abono (${self.monto_abonado:,}) excede el saldo pendiente real (${self.evento.saldo_pendiente:,})."
+            )  # Cumple PF-05
