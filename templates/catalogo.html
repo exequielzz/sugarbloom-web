@@ -1,41 +1,202 @@
 {% extends 'base.html' %}
+
 {% block content %}
-<div style="margin-bottom:20px;">
-  <small style="color:var(--primary); font-weight:700;">INTEGRIDAD HISTÓRICA (PI-02)</small>
-  <h1 style="margin:4px 0 4px; font-size:26px;">Catálogo y Precios del Menú</h1>
-  <p style="color:var(--muted); margin:0;">Actualizar el precio vigente aquí no altera los montos de cotizaciones ya emitidas.</p>
+
+<div style="display:flex; justify-content:space-between; align-items:center; gap:15px; flex-wrap:wrap; margin-bottom:22px;">
+    <div>
+        <small style="color:var(--primary); font-weight:700;">
+            ADMINISTRACIÓN DE PRODUCTOS
+        </small>
+
+        <h1 style="margin:4px 0;">
+            Catálogo y menú
+        </h1>
+
+        <p style="color:var(--muted); margin:0;">
+            Administra los productos y servicios ofrecidos por Sugar Bloom.
+        </p>
+    </div>
+
+    {% if puede_editar %}
+        <a href="{% url 'crear_producto' %}" class="btn btn-primary">
+            + Nuevo producto
+        </a>
+    {% endif %}
 </div>
 
+
 <div class="card">
-  <table class="tabla-datos">
-    <thead>
-      <tr>
-        <th>ID</th>
-        <th>Producto / Servicio</th>
-        <th>Categoría</th>
-        <th>Precio Unitario Vigente</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for p in productos %}
-      <tr>
-        <td>#{{ p.id }}</td>
-        <td><strong>{{ p.nombre_producto }}</strong></td>
-        <td><span class="pill pill-amber">{{ p.categoria }}</span></td>
-        <td>
-          {% if puede_editar %}
-            <form method="post" action="{% url 'actualizar_precio_catalogo' p.id %}" style="display:flex; gap:8px; max-width:240px;">
-              {% csrf_token %}
-              <input type="number" name="precio_unitario" value="{{ p.precio_unitario }}" min="1">
-              <button type="submit" class="btn btn-primary" style="padding:8px 14px;">Guardar</button>
-            </form>
-          {% else %}
-            <strong>${{ p.precio_unitario }}</strong>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+
+    <form method="get" class="catalogo-filtros">
+
+        <div style="flex:2;">
+            <label>Buscar producto</label>
+            <input
+                type="text"
+                name="q"
+                value="{{ busqueda }}"
+                placeholder="Nombre, categoría o descripción..."
+            >
+        </div>
+
+        <div style="flex:1;">
+            <label>Estado</label>
+
+            <select name="estado">
+                <option value="activos"
+                    {% if estado_seleccionado == "activos" %}selected{% endif %}>
+                    Activos
+                </option>
+
+                <option value="inactivos"
+                    {% if estado_seleccionado == "inactivos" %}selected{% endif %}>
+                    Inactivos
+                </option>
+
+                <option value="todos"
+                    {% if estado_seleccionado == "todos" %}selected{% endif %}>
+                    Todos
+                </option>
+            </select>
+        </div>
+
+        <div class="catalogo-filter-actions">
+            <button type="submit" class="btn btn-primary">
+                Buscar
+            </button>
+
+            <a href="{% url 'catalogo' %}" class="btn btn-secondary">
+                Limpiar
+            </a>
+        </div>
+
+    </form>
+
 </div>
+
+
+<div class="card">
+
+    <div style="margin-bottom:15px;">
+        <strong>{{ productos|length }}</strong>
+        <span style="color:var(--muted);">
+            producto(s) encontrado(s)
+        </span>
+    </div>
+
+    <div style="overflow-x:auto;">
+
+        <table class="tabla-datos">
+
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Producto / Servicio</th>
+                    <th>Categoría</th>
+                    <th>Descripción</th>
+                    <th>Precio</th>
+                    <th>Estado</th>
+
+                    {% if puede_editar %}
+                        <th>Acciones</th>
+                    {% endif %}
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for p in productos %}
+
+                    <tr>
+                        <td>#{{ p.id }}</td>
+
+                        <td>
+                            <strong>{{ p.nombre_producto }}</strong>
+                        </td>
+
+                        <td>
+                            <span class="pill pill-amber">
+                                {{ p.categoria }}
+                            </span>
+                        </td>
+
+                        <td>
+                            {{ p.descripcion|default:"Sin descripción"|truncatechars:60 }}
+                        </td>
+
+                        <td>
+                            <strong>${{ p.precio_unitario }}</strong>
+                        </td>
+
+                        <td>
+                            {% if p.estado_producto %}
+                                <span class="pill pill-ok">Activo</span>
+                            {% else %}
+                                <span class="pill pill-amber">Inactivo</span>
+                            {% endif %}
+                        </td>
+
+                        {% if puede_editar %}
+                            <td>
+                                <div class="catalogo-acciones">
+
+                                    <a
+                                        href="{% url 'editar_producto' p.id %}"
+                                        class="btn btn-secondary"
+                                    >
+                                        Editar
+                                    </a>
+
+                                    <form
+                                        method="post"
+                                        action="{% url 'cambiar_estado_producto' p.id %}"
+                                        onsubmit="return confirm('¿Deseas cambiar el estado de este producto?');"
+                                    >
+                                        {% csrf_token %}
+
+                                        {% if p.estado_producto %}
+                                            <button
+                                                type="submit"
+                                                class="btn btn-danger"
+                                            >
+                                                Desactivar
+                                            </button>
+                                        {% else %}
+                                            <button
+                                                type="submit"
+                                                class="btn btn-primary"
+                                            >
+                                                Reactivar
+                                            </button>
+                                        {% endif %}
+
+                                    </form>
+
+                                </div>
+                            </td>
+                        {% endif %}
+
+                    </tr>
+
+                {% empty %}
+
+                    <tr>
+                        <td
+                            colspan="{% if puede_editar %}7{% else %}6{% endif %}"
+                            style="text-align:center; color:var(--muted); padding:25px;"
+                        >
+                            No se encontraron productos.
+                        </td>
+                    </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
 {% endblock %}

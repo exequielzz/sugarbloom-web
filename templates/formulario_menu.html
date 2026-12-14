@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<div style="margin-bottom:22px;">
+
+    <small style="color:var(--primary); font-weight:700;">
+        ADMINISTRACIÓN DEL CATÁLOGO
+    </small>
+
+    <h1 style="margin:5px 0;">{{ titulo }}</h1>
+
+    <p style="color:var(--muted);">
+        Completa la información del producto o servicio.
+    </p>
+
+</div>
+
+
+<div class="card catalogo-form-card">
+
+    <form method="post">
+
+        {% csrf_token %}
+
+        {% if formulario.non_field_errors %}
+            <div class="alert alert-error">
+                {{ formulario.non_field_errors }}
+            </div>
+        {% endif %}
+
+
+        {% for campo in formulario %}
+
+            <div class="catalogo-form-group">
+
+                <label for="{{ campo.id_for_label }}">
+                    {{ campo.label }}
+                </label>
+
+                {{ campo }}
+
+                {% if campo.errors %}
+                    <div class="field-error">
+                        {{ campo.errors }}
+                    </div>
+                {% endif %}
+
+            </div>
+
+        {% endfor %}
+
+
+        <div class="catalogo-form-actions">
+
+            <a href="{% url 'catalogo' %}" class="btn btn-secondary">
+                Cancelar
+            </a>
+
+            <button type="submit" class="btn btn-primary">
+                Guardar producto
+            </button>
+
+        </div>
+
+    </form>
+
+</div>
+
+{% endblock %}

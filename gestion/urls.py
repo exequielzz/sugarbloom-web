@@ -1,6 +1,6 @@
 from django.urls import path
 from django.contrib.auth import views as auth_views
-from . import views_cotizador, views_agenda
+from . import views_cotizador, views_agenda, views_catalogo
 
 urlpatterns = [
     path('login/', auth_views.LoginView.as_view(template_name='login.html'), name='login'),
@@ -13,6 +13,8 @@ urlpatterns = [
     path('cotizaciones/', views_cotizador.vista_cotizaciones, name='cotizaciones'),
     path('cotizaciones/nueva/', views_cotizador.crear_cotizacion, name='crear_cotizacion'),
 
-    path('catalogo/', views_cotizador.vista_catalogo, name='catalogo'),
-    path('catalogo/<int:menu_id>/actualizar/', views_cotizador.actualizar_precio_catalogo, name='actualizar_precio_catalogo'),
+    path('catalogo/', views_catalogo.vista_catalogo, name='catalogo'),
+    path('catalogo/nuevo/', views_catalogo.crear_producto, name='crear_producto'),
+    path('catalogo/<int:menu_id>/editar/', views_catalogo.editar_producto, name='editar_producto'),
+    path('catalogo/<int:menu_id>/estado/', views_catalogo.cambiar_estado_producto, name='cambiar_estado_producto'),
 ]
