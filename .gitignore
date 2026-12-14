@@ -1,7 +1,22 @@
+# Entornos virtuales
 venv/
+.venv/
+
+# Archivos Python
 __pycache__/
 *.py[cod]
-db.sqlite3
+
+# Variables de entorno
 .env
+.env.local
+
+# Base de datos local
+db.sqlite3
+db.sqlite3-journal
+
+# Archivos estáticos recopilados
+staticfiles/
+
+# Archivos del editor
 .vscode/
 .DS_Store
