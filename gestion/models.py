@@ -66,7 +66,7 @@ class Detalle(models.Model):
 
     def save(self, *args, **kwargs):
         if self.cantidad_raciones <= 0:
-            raise ValidationError("La cantidad debe ser mayor a cero.")  # Cumple PF-02
+            raise ValidationError("La cantidad debe ser mayor a cero.")
         if not self.precio_unitario_aplicado:
             self.precio_unitario_aplicado = self.menu.precio_unitario
         self.subtotal = self.cantidad_raciones * self.precio_unitario_aplicado
@@ -107,4 +107,4 @@ class PagoAbono(models.Model):
         if self.monto_abonado > self.evento.saldo_pendiente:
             raise ValidationError(
                 f"El abono (${self.monto_abonado:,}) excede el saldo pendiente real (${self.evento.saldo_pendiente:,})."
-            )  # Cumple PF-05
+            )

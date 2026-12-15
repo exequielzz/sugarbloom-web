@@ -39,9 +39,9 @@ def crear_cotizacion(request):
     menu_ids = request.POST.getlist('menu_id[]')
     cantidades = request.POST.getlist('cantidad[]')
 
-    # Validación PF-02: campos obligatorios
+    # Validación de campos obligatorios
     if not nombre or not contacto or not fecha_evento or not direccion:
-        messages.error(request, 'Validación PF-02: Completa todos los campos obligatorios.')
+        messages.error(request, 'Completa todos los campos obligatorios.')
         return redirect('cotizaciones')
 
     # Filtrar ítems válidos (> 0)
@@ -50,7 +50,7 @@ def crear_cotizacion(request):
         try:
             cant = int(cant_str)
             if cant <= 0:
-                messages.error(request, 'Validación PF-02: La cantidad debe ser mayor a cero.')
+                messages.error(request, 'La cantidad debe ser mayor a cero.')
                 return redirect('cotizaciones')
             producto = get_object_or_404(Menu, id=m_id)
             items_validos.append((producto, cant))
@@ -58,7 +58,7 @@ def crear_cotizacion(request):
             continue
 
     if not items_validos:
-        messages.error(request, 'Validación PF-02: Agrega al menos un producto válido a la cotización.')
+        messages.error(request, 'Agrega al menos un producto válido a la cotización.')
         return redirect('cotizaciones')
 
     # Crear o recuperar cliente

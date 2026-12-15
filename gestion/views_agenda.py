@@ -27,7 +27,7 @@ def vista_agenda(request):
     abonos_pagados = sum(1 for e in eventos_mes if e.total_abonado > 0)
     pagos_pendientes = sum(1 for e in eventos_mes if e.saldo_pendiente > 0)
 
-    # Agrupar eventos por día para detectar topes de fecha (PF-03)
+    # Agrupar eventos por día para detectar topes de fecha
     eventos_por_dia = {}
     for ev in eventos_mes:
         dia = ev.fecha_evento.day
@@ -42,7 +42,7 @@ def vista_agenda(request):
             fila.append({
                 'dia': dia,
                 'eventos': evs,
-                'tiene_tope': len(evs) > 1,  # Alerta PF-03
+                'tiene_tope': len(evs) > 1,
             })
         semanas.append(fila)
 
@@ -80,15 +80,15 @@ def registrar_abono(request, evento_id):
             metodo = request.POST.get('metodo_pago', 'TRANSFERENCIA')
             fecha_pago = request.POST.get('fecha_pago') or timezone.localdate()
 
-            # Validación de borde PF-05
+            # Validación de borde
             if monto <= 0:
-                messages.error(request, 'Validación PF-05: El abono debe ser mayor a $0.')
+                messages.error(request, 'El abono debe ser mayor a $0.')
                 return redirect('detalle_evento', evento_id=evento.id)
 
             if monto > evento.saldo_pendiente:
                 messages.error(
                     request,
-                    f'Validación PF-05: El abono (${monto:,}) excede el saldo pendiente real (${evento.saldo_pendiente:,}).'
+                    f'El abono (${monto:,}) excede el saldo pendiente real (${evento.saldo_pendiente:,}).'
                 )
                 return redirect('detalle_evento', evento_id=evento.id)
 
