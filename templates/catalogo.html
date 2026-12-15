@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-
+{% load catalogo_filters %}
 {% block content %}
 
 <div style="display:flex; justify-content:space-between; align-items:center; gap:15px; flex-wrap:wrap; margin-bottom:22px;">
@@ -125,7 +125,7 @@
                         </td>
 
                         <td>
-                            <strong>${{ p.precio_unitario }}</strong>
+                            <strong>{{ p.precio_unitario|clp }}</strong>
                         </td>
 
                         <td>
