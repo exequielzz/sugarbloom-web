@@ -48,6 +48,22 @@ class CotizacionEdicionTests(TestCase):
         )
         self.assertContains(response, 'Editar')
 
+    def test_quotation_list_searches_by_code_and_filters_status(self):
+        response = self.client.get(
+            reverse('cotizaciones'),
+            {'q': 'COT-2026-001', 'estado': 'pendiente'},
+        )
+
+        self.assertContains(response, 'COT-2026-001')
+        self.assertContains(response, 'value="COT-2026-001"')
+
+        response = self.client.get(
+            reverse('cotizaciones'),
+            {'q': 'COT-2026-001', 'estado': 'aprobada'},
+        )
+        self.assertEqual(response.context['cotizaciones'].count(), 0)
+        self.assertContains(response, 'No encontramos cotizaciones con esos filtros.')
+
     def test_edit_page_prefills_pending_quote(self):
         response = self.client.get(
             reverse('editar_cotizacion', args=[self.cotizacion.id])
@@ -102,7 +118,7 @@ class CotizacionEdicionTests(TestCase):
         response = self.client.get(reverse('cotizaciones'))
 
         self.assertContains(response, 'Fecha de entrega')
-        self.assertContains(response, '24 de diciembre de 2026')
+        self.assertContains(response, '24 Dic 2026')
 
     def test_approved_quote_has_separate_agenda_and_payment_links(self):
         self.cotizacion.estado_cotizacion = 'APROBADA'
@@ -122,7 +138,7 @@ class CotizacionEdicionTests(TestCase):
             f'href="{reverse("detalle_evento", args=[evento.id])}"',
             html,
         )
-        self.assertContains(response, 'Ver detalle y abonos')
+        self.assertContains(response, 'Ver abonos')
         agenda_response = self.client.get(f'{reverse("agenda")}?anio=2026&mes=12')
         self.assertContains(agenda_response, self.cliente.nombre)
 

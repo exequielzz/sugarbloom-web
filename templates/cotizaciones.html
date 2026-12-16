@@ -12,52 +12,77 @@
 </div>
 
 <div class="card">
-  <table class="tabla-datos">
+  <form method="get" class="cotizaciones-filtros">
+    <div class="cotizaciones-busqueda">
+      <label for="buscar-cotizacion">Buscar cotización o cliente</label>
+      <input id="buscar-cotizacion" type="search" name="q" value="{{ busqueda }}" placeholder="Código o nombre del cliente">
+    </div>
+    <div class="cotizaciones-estado">
+      <label for="filtrar-estado">Estado</label>
+      <select id="filtrar-estado" name="estado">
+        <option value="todas" {% if estado_seleccionado == 'todas' %}selected{% endif %}>Todas</option>
+        <option value="pendiente" {% if estado_seleccionado == 'pendiente' %}selected{% endif %}>Pendientes</option>
+        <option value="aprobada" {% if estado_seleccionado == 'aprobada' %}selected{% endif %}>Aprobadas</option>
+        <option value="rechazada" {% if estado_seleccionado == 'rechazada' %}selected{% endif %}>Rechazadas</option>
+      </select>
+    </div>
+    <div class="cotizaciones-filtro-acciones">
+      <button type="submit" class="btn btn-primary">Filtrar</button>
+      <a href="{% url 'cotizaciones' %}" class="btn btn-secondary">Limpiar</a>
+    </div>
+  </form>
+
+  <div class="cotizaciones-table-wrapper">
+  <table class="tabla-datos tabla-cotizaciones">
     <thead>
       <tr>
-        <th>Código</th>
+        <th>Cotización</th>
         <th>Cliente</th>
-        <th>Tipo</th>
-        <th>Emisión</th>
-        <th>Fecha de entrega</th>
+        <th>Entrega</th>
         <th>Total</th>
         <th>Estado</th>
-        <th>Acción</th>
+        <th>Acciones</th>
       </tr>
     </thead>
     <tbody>
       {% for c in cotizaciones %}
       <tr>
-        <td><strong>{{ c.codigo }}</strong></td>
-        <td>{{ c.cliente.nombre }}</td>
-        <td>{{ c.cliente.get_tipo_cliente_display }}</td>
-        <td>{{ c.fecha_emision }}</td>
-        <td>
+        <td data-label="Cotización">
+          <strong class="quote-code">{{ c.codigo }}</strong>
+          <small class="quote-meta">Emitida {{ c.fecha_emision|date:"d M Y" }}</small>
+        </td>
+        <td data-label="Cliente">
+          <strong class="quote-client">{{ c.cliente.nombre }}</strong>
+          <small class="quote-meta">{{ c.cliente.get_tipo_cliente_display }}</small>
+        </td>
+        <td data-label="Entrega">
           {% if c.evento %}
-            {{ c.evento.fecha_evento }}
+            {{ c.evento.fecha_evento|date:"d M Y" }}
           {% elif c.fecha_evento %}
-            {{ c.fecha_evento }}
+            {{ c.fecha_evento|date:"d M Y" }}
           {% else %}
             —
           {% endif %}
         </td>
-        <td><strong>{{ c.monto_total|clp }}</strong></td>
-        <td>
-          <span class="pill {% if c.estado_cotizacion == 'APROBADA' %}pill-ok{% else %}pill-amber{% endif %}">
+        <td data-label="Total"><strong>{{ c.monto_total|clp }}</strong></td>
+        <td data-label="Estado">
+          <span class="pill status-pill {% if c.estado_cotizacion == 'APROBADA' %}pill-ok{% else %}pill-amber{% endif %}">
             {{ c.get_estado_cotizacion_display }}
           </span>
         </td>
-        <td>
+        <td data-label="Acciones">
           {% if c.estado_cotizacion == 'PENDIENTE' %}
             {% if puede_editar %}
-              <a href="{% url 'editar_cotizacion' c.id %}" class="btn btn-secondary" style="padding:5px 10px; font-size:12px;">Editar</a>
+              <div class="quote-actions">
+                <a href="{% url 'editar_cotizacion' c.id %}" class="btn btn-secondary">Editar</a>
+              </div>
             {% else %}
               <span style="color:var(--muted); font-size:12px;">En espera</span>
             {% endif %}
           {% elif c.evento %}
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              <a href="{% url 'agenda' %}?anio={{ c.evento.fecha_evento|date:'Y' }}&amp;mes={{ c.evento.fecha_evento|date:'n' }}" class="btn btn-secondary" style="padding:5px 10px; font-size:12px;">Ver en Agenda</a>
-              <a href="{% url 'detalle_evento' c.evento.id %}" class="btn btn-secondary" style="padding:5px 10px; font-size:12px;">Ver detalle y abonos</a>
+            <div class="quote-actions">
+              <a href="{% url 'agenda' %}?anio={{ c.evento.fecha_evento|date:'Y' }}&amp;mes={{ c.evento.fecha_evento|date:'n' }}" class="btn btn-secondary">Ver Agenda</a>
+              <a href="{% url 'detalle_evento' c.evento.id %}" class="btn btn-secondary">Ver abonos</a>
             </div>
           {% else %}
             —
@@ -65,10 +90,19 @@
         </td>
       </tr>
       {% empty %}
-      <tr><td colspan="8" style="text-align:center; color:var(--muted); padding:24px;">No hay cotizaciones registradas aún.</td></tr>
+      <tr class="cotizaciones-empty">
+        <td colspan="6">
+          {% if busqueda or estado_seleccionado != 'todas' %}
+            No encontramos cotizaciones con esos filtros.
+          {% else %}
+            No hay cotizaciones registradas aún.
+          {% endif %}
+        </td>
+      </tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 
 {% if puede_editar %}

@@ -19,6 +19,24 @@ def vista_cotizaciones(request):
 
 def _render_vista_cotizaciones(request, cotizacion_edicion=None):
     cotizaciones = Cotizacion.objects.select_related('cliente', 'evento').order_by('-id')
+    busqueda = request.GET.get('q', '').strip()
+    estado = request.GET.get('estado', 'todas')
+
+    if busqueda:
+        cotizaciones = cotizaciones.filter(
+            Q(codigo__icontains=busqueda)
+            | Q(cliente__nombre__icontains=busqueda)
+        )
+
+    if estado == 'pendiente':
+        cotizaciones = cotizaciones.filter(estado_cotizacion='PENDIENTE')
+    elif estado == 'aprobada':
+        cotizaciones = cotizaciones.filter(estado_cotizacion='APROBADA')
+    elif estado == 'rechazada':
+        cotizaciones = cotizaciones.filter(estado_cotizacion='RECHAZADA')
+    else:
+        estado = 'todas'
+
     productos = Menu.objects.filter(estado_producto=True)
     if cotizacion_edicion:
         productos = Menu.objects.filter(
@@ -31,6 +49,8 @@ def _render_vista_cotizaciones(request, cotizacion_edicion=None):
         'productos': productos,
         'puede_editar': es_admin(request.user),
         'cotizacion_edicion': cotizacion_edicion,
+        'busqueda': busqueda,
+        'estado_seleccionado': estado,
     })
 
 
