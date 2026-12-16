@@ -12,4 +12,4 @@ def clp(value):
         return value
 
     formatted = f"{amount:,}".replace(",", ".")
-    return f"${formatted} CLP"
+    return f"${formatted}"

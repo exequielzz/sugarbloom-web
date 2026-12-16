@@ -22,7 +22,7 @@ class Cliente(models.Model):
 
 class Menu(models.Model):
     nombre_producto = models.CharField(max_length=100)
-    categoria = models.CharField(max_length=50, default='Banquetería')
+    categoria = models.CharField(max_length=50, default='Banquetería', blank=True)
     descripcion = models.TextField(blank=True)
     precio_unitario = models.PositiveIntegerField()
     estado_producto = models.BooleanField(default=True)

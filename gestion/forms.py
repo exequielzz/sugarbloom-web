@@ -16,10 +16,10 @@ class MenuForm(forms.ModelForm):
         ]
 
         labels = {
-            "nombre_producto": "Nombre del producto o servicio",
+            "nombre_producto": "Nombre del producto o servicio *",
             "categoria": "Categoría",
             "descripcion": "Descripción",
-            "precio_unitario": "Precio unitario (CLP)",
+            "precio_unitario": "Precio unitario (CLP) *",
         }
 
         widgets = {

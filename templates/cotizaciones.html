@@ -1,8 +1,9 @@
 {% extends 'base.html' %}
+{% load catalogo_filters %}
 {% block content %}
 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
   <div>
-    <small style="color:var(--primary); font-weight:700;">GESTIÓN COMERCIAL (HU-01 / PI-01)</small>
+    <small style="color:var(--primary); font-weight:700;">GESTIÓN COMERCIAL</small>
     <h1 style="margin:4px 0 0; font-size:26px;">Cotizaciones SugarBloom</h1>
   </div>
   {% if puede_editar %}
@@ -30,7 +31,7 @@
         <td>{{ c.cliente.nombre }}</td>
         <td>{{ c.cliente.get_tipo_cliente_display }}</td>
         <td>{{ c.fecha_emision }}</td>
-        <td><strong>${{ c.monto_total }}</strong></td>
+        <td><strong>{{ c.monto_total|clp }}</strong></td>
         <td>
           <span class="pill {% if c.estado_cotizacion == 'APROBADA' %}pill-ok{% else %}pill-amber{% endif %}">
             {{ c.get_estado_cotizacion_display }}
@@ -79,7 +80,7 @@
         </div>
         <div style="display:flex; gap:10px;">
           <div style="flex:1;">
-            <label>Fecha Evento *</label>
+            <label>Fecha de entrega *</label>
             <input type="date" name="fecha_evento" id="cli-fecha" required>
           </div>
           <div style="flex:1;">
@@ -101,16 +102,19 @@
 
       <!-- Constructor dinámico con botón + Agregar -->
       <div style="background:#FAF5F7; padding:14px; border-radius:12px; margin-bottom:16px;">
-        <label>Agregar Productos del Menú</label>
+        <label>Agregar Productos del Menú *</label>
         <div style="display:flex; gap:10px; margin-bottom:12px;">
           <select id="select-producto" style="flex:2;">
             {% for p in productos %}
               <option value="{{ p.id }}" data-nombre="{{ p.nombre_producto }}" data-precio="{{ p.precio_unitario }}">
-                {{ p.nombre_producto }} — ${{ p.precio_unitario }} c/u
+                {{ p.nombre_producto }} — {{ p.precio_unitario|clp }} c/u
               </option>
             {% endfor %}
           </select>
-          <input type="number" id="input-cantidad" value="10" min="1" style="flex:0.7;" placeholder="Cant.">
+          <div style="flex:0.7;">
+            <label for="input-cantidad">Cantidad *</label>
+            <input type="number" id="input-cantidad" value="0" min="1" style="width:100%;" placeholder="Cant.">
+          </div>
           <button type="button" class="btn btn-primary" onclick="agregarFilaProducto()">+ Agregar</button>
         </div>
 

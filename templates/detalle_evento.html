@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load catalogo_filters %}
 {% block content %}
 <div style="margin-bottom:16px;">
   <a href="{% url 'agenda' %}" class="btn btn-secondary">← Volver a la Agenda</a>
@@ -24,18 +25,18 @@
       </div>
     {% endif %}
 
-    <h3 style="margin-top:22px;">Detalle del Menú Contratado</h3>
+    <h3 style="margin-top:22px;">Detalle del Pedido</h3>
     <table class="tabla-datos">
       <thead>
-        <tr><th>Producto</th><th>Cant.</th><th>Precio Congelado</th><th>Subtotal</th></tr>
+        <tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr>
       </thead>
       <tbody>
         {% for d in evento.cotizacion.detalles.all %}
         <tr>
           <td>{{ d.menu.nombre_producto }}</td>
           <td>{{ d.cantidad_raciones }}</td>
-          <td>${{ d.precio_unitario_aplicado }}</td>
-          <td><strong>${{ d.subtotal }}</strong></td>
+          <td>{{ d.precio_unitario_aplicado|clp }}</td>
+          <td><strong>{{ d.subtotal|clp }}</strong></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -43,23 +44,23 @@
   </div>
 
   <div class="card">
-    <h2 style="margin-top:0;">Control de Pagos (HU-04)</h2>
+    <h2 style="margin-top:0;">Control de Abonos</h2>
     <div style="background:#FAF5F7; padding:16px; border-radius:12px; margin-bottom:16px;">
       <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-        <span>Total Evento:</span><strong>${{ evento.cotizacion.monto_total }}</strong>
+        <span>Total Evento:</span><strong>{{ evento.cotizacion.monto_total|clp }}</strong>
       </div>
       <div style="display:flex; justify-content:space-between; margin-bottom:6px; color:var(--mint-text);">
-        <span>Total Abonado:</span><strong>${{ evento.total_abonado }}</strong>
+        <span>Total Abonado:</span><strong>{{ evento.total_abonado|clp }}</strong>
       </div>
       <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;">
       <div style="display:flex; justify-content:space-between; font-size:18px; color:var(--primary);">
-        <strong>Saldo Pendiente:</strong><strong>${{ evento.saldo_pendiente }}</strong>
+        <strong>Saldo Pendiente:</strong><strong>{{ evento.saldo_pendiente|clp }}</strong>
       </div>
     </div>
 
     {% if puede_editar and evento.saldo_pendiente > 0 %}
       <button type="button" class="btn btn-primary" style="width:100%; justify-content:center; margin-bottom:18px;" onclick="document.getElementById('modal-abono').classList.add('open')">
-        + Registrar Abono Parcial
+        + Registrar Abono
       </button>
     {% endif %}
 
@@ -67,7 +68,7 @@
     {% for p in evento.pagos.all %}
       <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #F2ECEF; font-size:13px;">
         <span>{{ p.fecha_pago }} · {{ p.get_metodo_pago_display }}</span>
-        <strong style="color:var(--mint-text);">+${{ p.monto_abonado }}</strong>
+        <strong style="color:var(--mint-text);">+{{ p.monto_abonado|clp }}</strong>
       </div>
     {% empty %}
       <p style="color:var(--muted); font-size:13px;">Sin abonos registrados todavía.</p>
@@ -82,7 +83,7 @@
       <h3 style="margin:0; color:var(--primary);">Registrar Abono</h3>
       <button type="button" class="btn btn-secondary" style="padding:5px 10px;" onclick="document.getElementById('modal-abono').classList.remove('open')">✕</button>
     </div>
-    <p style="font-size:13px; color:var(--muted);">Saldo máximo permitido: <strong>${{ evento.saldo_pendiente }}</strong></p>
+    <p style="font-size:13px; color:var(--muted);">Saldo máximo permitido: <strong>{{ evento.saldo_pendiente|clp }}</strong></p>
 
     <form method="post" action="{% url 'registrar_abono' evento.id %}">
       {% csrf_token %}

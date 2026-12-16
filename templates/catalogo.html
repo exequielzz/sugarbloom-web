@@ -115,13 +115,31 @@
                         </td>
 
                         <td>
-                            <span class="pill pill-amber">
-                                {{ p.categoria }}
-                            </span>
+                            {% if p.categoria %}
+                                <span class="pill pill-amber">
+                                    {{ p.categoria }}
+                                </span>
+                            {% else %}
+                                <span style="display:block; text-align:center;">-</span>
+                            {% endif %}
                         </td>
 
                         <td>
-                            {{ p.descripcion|default:"Sin descripción"|truncatechars:60 }}
+                            {% if p.descripcion %}
+                                {{ p.descripcion|truncatechars:60 }}
+                                {% if p.descripcion|length > 60 %}
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary"
+                                        style="padding:4px 8px; margin-top:6px; font-size:12px;"
+                                        onclick="document.getElementById('modal-descripcion-{{ p.id }}').classList.add('open')"
+                                    >
+                                        Ver descripción
+                                    </button>
+                                {% endif %}
+                            {% else %}
+                                Sin descripción
+                            {% endif %}
                         </td>
 
                         <td>
@@ -198,5 +216,27 @@
     </div>
 
 </div>
+
+{% for p in productos %}
+    {% if p.descripcion|length > 60 %}
+        <div class="modal-backdrop" id="modal-descripcion-{{ p.id }}">
+            <div class="modal-box" style="max-width:640px; max-height:80vh; overflow-y:auto;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px;">
+                    <h2 style="margin:0; color:var(--primary);">{{ p.nombre_producto }}</h2>
+                    <button
+                        type="button"
+                        class="btn btn-secondary"
+                        style="padding:5px 10px;"
+                        aria-label="Cerrar descripción"
+                        onclick="document.getElementById('modal-descripcion-{{ p.id }}').classList.remove('open')"
+                    >
+                        ✕
+                    </button>
+                </div>
+                <div style="white-space:pre-wrap; overflow-wrap:anywhere;">{{ p.descripcion }}</div>
+            </div>
+        </div>
+    {% endif %}
+{% endfor %}
 
 {% endblock %}
