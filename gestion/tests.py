@@ -2,7 +2,15 @@ from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 
-from .models import Cliente, Cotizacion, Detalle, Evento, Menu
+from .models import (
+    Cliente,
+    Cotizacion,
+    Detalle,
+    Evento,
+    Menu,
+    ModificacionCotizacion,
+    PagoAbono,
+)
 
 
 class CotizacionEdicionTests(TestCase):
@@ -139,6 +147,12 @@ class CotizacionEdicionTests(TestCase):
             html,
         )
         self.assertContains(response, 'Ver abonos')
+        self.assertContains(response, 'Modificar pedido')
+        self.assertContains(response, 'quote-action-full')
+        self.assertContains(
+            response,
+            reverse('modificar_pedido_evento', args=[evento.id]),
+        )
         agenda_response = self.client.get(f'{reverse("agenda")}?anio=2026&mes=12')
         self.assertContains(agenda_response, self.cliente.nombre)
 
@@ -171,6 +185,52 @@ class CotizacionEdicionTests(TestCase):
         self.assertEqual(detalle.precio_unitario_aplicado, 10000)
         self.assertEqual(detalle.subtotal, 30000)
         self.assertEqual(self.cotizacion.monto_total, 35700)
+
+    def test_create_groups_repeated_products(self):
+        response = self.client.post(
+            reverse('crear_cotizacion'),
+            {
+                'nombre': 'Cliente nuevo',
+                'contacto': '987654321',
+                'tipo_cliente': 'PARTICULAR',
+                'fecha_evento': '2026-12-25',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle Nueva 456',
+                'observaciones': '',
+                'menu_id[]': [str(self.producto.id), str(self.producto.id)],
+                'cantidad[]': ['2', '3'],
+            },
+        )
+
+        self.assertRedirects(response, reverse('cotizaciones'))
+        cotizacion = Cotizacion.objects.exclude(pk=self.cotizacion.pk).get()
+        detalle = cotizacion.detalles.get()
+        self.assertEqual(cotizacion.detalles.count(), 1)
+        self.assertEqual(detalle.cantidad_raciones, 5)
+        self.assertEqual(detalle.subtotal, 60000)
+
+    def test_edit_groups_repeated_products_and_preserves_historical_price(self):
+        response = self.client.post(
+            reverse('editar_cotizacion', args=[self.cotizacion.id]),
+            {
+                'nombre': 'Cliente de prueba',
+                'contacto': '987654321',
+                'tipo_cliente': 'PARTICULAR',
+                'fecha_evento': '2026-12-20',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle de prueba 123',
+                'observaciones': '',
+                'menu_id[]': [str(self.producto.id), str(self.producto.id)],
+                'cantidad[]': ['2', '3'],
+            },
+        )
+
+        self.assertRedirects(response, reverse('cotizaciones'))
+        self.assertEqual(self.cotizacion.detalles.count(), 1)
+        detalle = self.cotizacion.detalles.get()
+        self.assertEqual(detalle.cantidad_raciones, 5)
+        self.assertEqual(detalle.precio_unitario_aplicado, 10000)
+        self.assertEqual(detalle.subtotal, 50000)
 
     def test_edit_without_products_returns_an_error_instead_of_saving(self):
         response = self.client.post(
@@ -233,5 +293,220 @@ class CotizacionEdicionTests(TestCase):
             reverse('detalle_evento', args=[evento.id]),
         )
         self.assertEqual(Evento.objects.filter(cotizacion=self.cotizacion).count(), 1)
+
+
+class PedidoAprobadoModificacionTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.admin = user_model.objects.create_user(
+            username='admin-modificacion',
+            password='test-password',
+            is_staff=True,
+        )
+        self.client.force_login(self.admin)
+        self.cliente = Cliente.objects.create(
+            nombre='Cliente con evento',
+            telefono='987654321',
+            tipo_cliente='EMPRESA',
+        )
+        self.producto = Menu.objects.create(
+            nombre_producto='Torta',
+            precio_unitario=14000,
+        )
+        self.producto_nuevo = Menu.objects.create(
+            nombre_producto='Jugos',
+            precio_unitario=5000,
+        )
+        self.cotizacion = Cotizacion.objects.create(
+            codigo='COT-2026-050',
+            cliente=self.cliente,
+            estado_cotizacion='APROBADA',
+            fecha_evento='2026-12-20',
+            hora_entrega='17:30',
+            direccion_entrega='Calle Original 123',
+            observaciones='Montaje inicial',
+        )
+        Detalle.objects.create(
+            cotizacion=self.cotizacion,
+            menu=self.producto,
+            cantidad_raciones=2,
+            precio_unitario_aplicado=10000,
+            subtotal=20000,
+        )
+        self.cotizacion.recalcular_totales()
+        self.evento = Evento.objects.create(
+            cotizacion=self.cotizacion,
+            fecha_evento='2026-12-20',
+            hora_entrega='17:30',
+            direccion_entrega='Calle Original 123',
+            observaciones='Montaje inicial',
+        )
+
+    def _datos_modificacion(self, menu_ids, cantidades, **overrides):
+        datos = {
+            'fecha_evento': '2026-12-21',
+            'hora_entrega': '18:00',
+            'direccion': 'Calle Actualizada 456',
+            'observaciones': 'Entrega en el salón',
+            'motivo': 'El cliente solicitó más productos',
+            'confirmar_cliente': 'si',
+            'menu_id[]': menu_ids,
+            'cantidad[]': cantidades,
+        }
+        datos.update(overrides)
+        return datos
+
+    def test_event_detail_links_to_modification_form(self):
+        response = self.client.get(
+            reverse('detalle_evento', args=[self.evento.id])
+        )
+
+        self.assertContains(response, 'Modificar pedido')
+        self.assertContains(
+            response,
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+        )
+
+    def test_modification_form_shows_historical_price_for_existing_products(self):
+        response = self.client.get(
+            reverse('modificar_pedido_evento', args=[self.evento.id])
+        )
+
+        self.assertContains(
+            response,
+            f'data-precio="{self.cotizacion.detalles.get().precio_unitario_aplicado}"',
+        )
+
+    def test_approved_order_modification_updates_event_and_records_history(self):
+        PagoAbono.objects.create(
+            evento=self.evento,
+            fecha_pago='2026-12-16',
+            monto_abonado=5000,
+        )
+        response = self.client.post(
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+            self._datos_modificacion(
+                [str(self.producto.id), str(self.producto_nuevo.id)],
+                ['3', '1'],
+            ),
+            follow=True,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('detalle_evento', args=[self.evento.id]),
+        )
+        self.assertContains(response, 'Historial de modificaciones')
+        self.assertContains(response, 'El cliente solicitó más productos')
+        self.cotizacion.refresh_from_db()
+        self.evento.refresh_from_db()
+        self.assertEqual(self.cotizacion.estado_cotizacion, 'APROBADA')
+        self.assertEqual(self.cotizacion.fecha_evento, self.evento.fecha_evento)
+        self.assertEqual(str(self.evento.fecha_evento), '2026-12-21')
+        self.assertEqual(str(self.evento.hora_entrega), '18:00:00')
+        self.assertEqual(self.evento.direccion_entrega, 'Calle Actualizada 456')
+        self.assertEqual(self.evento.observaciones, 'Entrega en el salón')
+        self.assertEqual(self.cotizacion.monto_total, 41650)
+        self.assertEqual(self.evento.total_abonado, 5000)
+        self.assertEqual(self.evento.saldo_pendiente, 36650)
+        self.assertEqual(
+            self.cotizacion.detalles.get(menu=self.producto).precio_unitario_aplicado,
+            10000,
+        )
+        self.assertEqual(
+            self.cotizacion.detalles.get(menu=self.producto_nuevo).precio_unitario_aplicado,
+            5000,
+        )
+
+        modificacion = ModificacionCotizacion.objects.get(cotizacion=self.cotizacion)
+        self.assertEqual(modificacion.usuario, self.admin)
+        self.assertEqual(modificacion.motivo, 'El cliente solicitó más productos')
+        self.assertEqual(modificacion.total_anterior, 23800)
+        self.assertEqual(modificacion.total_nuevo, 41650)
+        self.assertEqual(modificacion.pedido_anterior['productos'][0]['cantidad'], 2)
+        self.assertEqual(modificacion.pedido_nuevo['productos'][0]['cantidad'], 3)
+
+    def test_overpayment_requires_acknowledgement_and_does_not_change_payments(self):
+        PagoAbono.objects.create(
+            evento=self.evento,
+            fecha_pago='2026-12-16',
+            monto_abonado=30000,
+        )
+        datos = self._datos_modificacion([str(self.producto.id)], ['1'])
+        response = self.client.post(
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+            datos,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Confirma cómo se resolverá el excedente')
+        self.assertEqual(ModificacionCotizacion.objects.count(), 0)
+        self.cotizacion.refresh_from_db()
+        self.assertEqual(self.cotizacion.monto_total, 23800)
+        self.assertEqual(self.cotizacion.detalles.get().cantidad_raciones, 2)
+
+        datos['confirmar_excedente'] = 'si'
+        response = self.client.post(
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+            datos,
+            follow=True,
+        )
+
+        self.assertContains(response, 'Los abonos superan el total actualizado')
+        self.cotizacion.refresh_from_db()
+        self.evento.refresh_from_db()
+        self.assertEqual(self.cotizacion.monto_total, 11900)
+        self.assertEqual(self.evento.total_abonado, 30000)
+        self.assertEqual(self.evento.excedente_abonos, 18100)
+        self.assertEqual(ModificacionCotizacion.objects.count(), 1)
+
+    def test_modification_requires_customer_confirmation_and_reason(self):
+        datos = self._datos_modificacion(
+            [str(self.producto.id)],
+            ['3'],
+            confirmar_cliente='',
+            motivo='',
+        )
+        response = self.client.post(
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+            datos,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'el cliente aceptó el pedido y el nuevo total')
+        self.assertContains(response, 'Ingresa un motivo')
+        self.assertEqual(ModificacionCotizacion.objects.count(), 0)
+        self.cotizacion.refresh_from_db()
+        self.assertEqual(self.cotizacion.monto_total, 23800)
+
+    def test_pending_quote_cannot_use_approved_order_modification(self):
+        self.cotizacion.estado_cotizacion = 'PENDIENTE'
+        self.cotizacion.save(update_fields=['estado_cotizacion'])
+
+        response = self.client.get(
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+            follow=True,
+        )
+
+        self.assertContains(
+            response,
+            'Solo se pueden modificar pedidos aprobados y agendados.',
+        )
+        self.assertEqual(ModificacionCotizacion.objects.count(), 0)
+
+    def test_only_admin_can_open_approved_order_modification(self):
+        viewer = get_user_model().objects.create_user(
+            username='viewer-modificacion',
+            password='test-password',
+        )
+        self.client.force_login(viewer)
+
+        response = self.client.get(
+            reverse('modificar_pedido_evento', args=[self.evento.id])
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.url.startswith(reverse('agenda')))
+        self.assertEqual(ModificacionCotizacion.objects.count(), 0)
 
 # Create your tests here.

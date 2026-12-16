@@ -9,6 +9,11 @@ urlpatterns = [
     path('', views_agenda.vista_agenda, name='agenda'),
     path('evento/<int:evento_id>/', views_agenda.detalle_evento, name='detalle_evento'),
     path('evento/<int:evento_id>/abono/', views_agenda.registrar_abono, name='registrar_abono'),
+    path(
+        'evento/<int:evento_id>/modificar/',
+        views_cotizador.modificar_pedido_evento,
+        name='modificar_pedido_evento',
+    ),
 
     path('cotizaciones/', views_cotizador.vista_cotizaciones, name='cotizaciones'),
     path('cotizaciones/nueva/', views_cotizador.crear_cotizacion, name='crear_cotizacion'),

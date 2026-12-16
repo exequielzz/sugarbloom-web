@@ -4,8 +4,16 @@ from django.contrib import messages
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_time
 from django.views.decorators.cache import never_cache
-from .models import Cliente, Menu, Cotizacion, Detalle, Evento
+from .models import (
+    Cliente,
+    Menu,
+    Cotizacion,
+    Detalle,
+    Evento,
+    ModificacionCotizacion,
+)
 
 
 def es_admin(user):
@@ -78,7 +86,8 @@ def crear_cotizacion(request):
         return redirect('cotizaciones')
 
     # Filtrar ítems válidos (> 0)
-    items_validos = []
+    cantidades_por_producto = {}
+    productos_por_id = {}
     for m_id, cant_str in zip(menu_ids, cantidades):
         try:
             cant = int(cant_str)
@@ -86,10 +95,17 @@ def crear_cotizacion(request):
                 messages.error(request, 'La cantidad debe ser mayor a cero.')
                 return redirect('cotizaciones')
             producto = get_object_or_404(Menu, id=m_id)
-            items_validos.append((producto, cant))
+            productos_por_id[producto.id] = producto
+            cantidades_por_producto[producto.id] = (
+                cantidades_por_producto.get(producto.id, 0) + cant
+            )
         except (ValueError, TypeError):
             continue
 
+    items_validos = [
+        (productos_por_id[producto_id], cantidad)
+        for producto_id, cantidad in cantidades_por_producto.items()
+    ]
     if not items_validos:
         messages.error(request, 'Agrega al menos un producto válido a la cotización.')
         return redirect('cotizaciones')
@@ -188,7 +204,8 @@ def editar_cotizacion(request, cotizacion_id):
         messages.error(request, 'Completa todos los campos obligatorios.')
         return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
 
-    items_validos = []
+    cantidades_por_producto = {}
+    productos_por_id = {}
     for menu_id, cantidad_str in zip(menu_ids, cantidades):
         try:
             cantidad = int(cantidad_str)
@@ -196,10 +213,17 @@ def editar_cotizacion(request, cotizacion_id):
                 messages.error(request, 'La cantidad debe ser mayor a cero.')
                 return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
             producto = get_object_or_404(Menu, id=menu_id)
-            items_validos.append((producto, cantidad))
+            productos_por_id[producto.id] = producto
+            cantidades_por_producto[producto.id] = (
+                cantidades_por_producto.get(producto.id, 0) + cantidad
+            )
         except (ValueError, TypeError):
             continue
 
+    items_validos = [
+        (productos_por_id[producto_id], cantidad)
+        for producto_id, cantidad in cantidades_por_producto.items()
+    ]
     if not items_validos:
         messages.error(request, 'Agrega al menos un producto válido a la cotización.')
         return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
@@ -229,7 +253,7 @@ def editar_cotizacion(request, cotizacion_id):
 
     precios_historicos = {
         detalle.menu_id: detalle.precio_unitario_aplicado
-        for detalle in cotizacion.detalles.all()
+        for detalle in cotizacion.detalles.order_by('id')
     }
     cotizacion.detalles.all().delete()
     for producto, cantidad in items_validos:
@@ -264,6 +288,259 @@ def editar_cotizacion(request, cotizacion_id):
 
     messages.success(request, f'Cotización {cotizacion.codigo} actualizada correctamente.')
     return redirect('cotizaciones')
+
+
+def _snapshot_pedido(evento, detalles):
+    return {
+        'fecha_evento': evento.fecha_evento.isoformat(),
+        'hora_entrega': evento.hora_entrega.strftime('%H:%M'),
+        'direccion_entrega': evento.direccion_entrega,
+        'observaciones': evento.observaciones,
+        'productos': [
+            {
+                'producto': detalle.menu.nombre_producto,
+                'cantidad': detalle.cantidad_raciones,
+                'precio_unitario': detalle.precio_unitario_aplicado,
+                'subtotal': detalle.subtotal,
+            }
+            for detalle in detalles
+        ],
+    }
+
+
+def _render_modificacion_pedido(request, evento, form_values=None, items=None):
+    if items is None:
+        items = [
+            {
+                'menu_id': detalle.menu_id,
+                'nombre': detalle.menu.nombre_producto,
+                'cantidad': detalle.cantidad_raciones,
+                'precio_unitario': detalle.precio_unitario_aplicado,
+                'subtotal': detalle.subtotal,
+            }
+            for detalle in evento.cotizacion.detalles.select_related('menu').order_by('id')
+        ]
+
+    subtotal = sum(item['subtotal'] for item in items)
+    iva = round(subtotal * 0.19) if evento.cotizacion.cliente.tipo_cliente == 'EMPRESA' else 0
+    total_nuevo = subtotal + iva
+    total_abonado = evento.total_abonado
+    valores = {
+        'fecha_evento': evento.fecha_evento.isoformat(),
+        'hora_entrega': evento.hora_entrega.strftime('%H:%M'),
+        'direccion': evento.direccion_entrega,
+        'observaciones': evento.observaciones,
+        'motivo': '',
+    }
+    if form_values is not None:
+        for field in valores:
+            valores[field] = form_values.get(field, valores[field])
+
+    precios_historicos = {
+        detalle.menu_id: detalle.precio_unitario_aplicado
+        for detalle in evento.cotizacion.detalles.order_by('id')
+    }
+    productos = Menu.objects.filter(
+        Q(estado_producto=True)
+        | Q(pk__in=evento.cotizacion.detalles.values('menu_id'))
+    ).distinct().order_by('nombre_producto')
+    for producto in productos:
+        producto.precio_para_pedido = precios_historicos.get(
+            producto.id,
+            producto.precio_unitario,
+        )
+
+    return render(request, 'modificar_pedido.html', {
+        'evento': evento,
+        'items': items,
+        'productos': productos,
+        'valores': valores,
+        'total_abonado': total_abonado,
+        'subtotal_nuevo': subtotal,
+        'iva_nuevo': iva,
+        'total_nuevo': total_nuevo,
+        'saldo_nuevo': max(total_nuevo - total_abonado, 0),
+        'excedente_nuevo': max(total_abonado - total_nuevo, 0),
+    })
+
+
+@login_required
+@user_passes_test(es_admin, login_url='agenda')
+@never_cache
+@transaction.atomic
+def modificar_pedido_evento(request, evento_id):
+    evento = get_object_or_404(
+        Evento.objects.select_for_update()
+        .select_related('cotizacion__cliente')
+        .prefetch_related('cotizacion__detalles__menu', 'pagos'),
+        id=evento_id,
+    )
+    cotizacion = evento.cotizacion
+    if cotizacion.estado_cotizacion != 'APROBADA':
+        messages.error(request, 'Solo se pueden modificar pedidos aprobados y agendados.')
+        return redirect('detalle_evento', evento_id=evento.id)
+
+    if request.method != 'POST':
+        return _render_modificacion_pedido(request, evento)
+
+    try:
+        fecha_evento = parse_date(request.POST.get('fecha_evento', ''))
+    except ValueError:
+        fecha_evento = None
+    try:
+        hora_entrega = parse_time(request.POST.get('hora_entrega', ''))
+    except ValueError:
+        hora_entrega = None
+    direccion = request.POST.get('direccion', '').strip()
+    observaciones = request.POST.get('observaciones', '').strip()
+    motivo = request.POST.get('motivo', '').strip()
+    errores = False
+
+    if not fecha_evento or not hora_entrega or not direccion:
+        messages.error(request, 'Completa la fecha, hora y dirección de entrega.')
+        errores = True
+    if len(direccion) > 200:
+        messages.error(request, 'La dirección no puede superar los 200 caracteres.')
+        errores = True
+    if not motivo or len(motivo) > 500:
+        messages.error(request, 'Ingresa un motivo de hasta 500 caracteres para la modificación.')
+        errores = True
+    if request.POST.get('confirmar_cliente') != 'si':
+        messages.error(request, 'Confirma que el cliente aceptó el pedido y el nuevo total.')
+        errores = True
+
+    detalles_anteriores = list(
+        cotizacion.detalles.select_related('menu').order_by('id')
+    )
+    precios_historicos = {
+        detalle.menu_id: detalle.precio_unitario_aplicado
+        for detalle in detalles_anteriores
+    }
+    productos_existentes = {detalle.menu_id for detalle in detalles_anteriores}
+    productos_disponibles = {
+        producto.id: producto
+        for producto in Menu.objects.filter(
+            Q(estado_producto=True) | Q(pk__in=productos_existentes)
+        )
+    }
+    cantidades_por_producto = {}
+    menu_ids = request.POST.getlist('menu_id[]')
+    cantidades = request.POST.getlist('cantidad[]')
+    if len(menu_ids) != len(cantidades):
+        messages.error(request, 'Revisa las cantidades de los productos seleccionados.')
+        errores = True
+
+    for menu_id, cantidad_texto in zip(menu_ids, cantidades):
+        try:
+            producto_id = int(menu_id)
+            cantidad = int(cantidad_texto)
+        except (TypeError, ValueError):
+            messages.error(request, 'Ingresa una cantidad válida para cada producto.')
+            errores = True
+            continue
+        if cantidad <= 0:
+            messages.error(request, 'La cantidad de cada producto debe ser mayor a cero.')
+            errores = True
+            continue
+        producto = productos_disponibles.get(producto_id)
+        if producto is None:
+            messages.error(request, 'Uno de los productos ya no está disponible.')
+            errores = True
+            continue
+
+        precio = precios_historicos.get(producto.id, producto.precio_unitario)
+        existente = cantidades_por_producto.get(producto.id)
+        if existente:
+            existente['cantidad'] += cantidad
+        else:
+            cantidades_por_producto[producto.id] = {
+                'producto': producto,
+                'cantidad': cantidad,
+                'precio_unitario': precio,
+            }
+
+    items = [
+        {
+            'menu_id': item['producto'].id,
+            'nombre': item['producto'].nombre_producto,
+            'cantidad': item['cantidad'],
+            'precio_unitario': item['precio_unitario'],
+            'subtotal': item['cantidad'] * item['precio_unitario'],
+        }
+        for item in cantidades_por_producto.values()
+    ]
+    if not items:
+        messages.error(request, 'Agrega al menos un producto válido al pedido.')
+        errores = True
+
+    subtotal_nuevo = sum(item['subtotal'] for item in items)
+    iva_nuevo = (
+        round(subtotal_nuevo * 0.19)
+        if cotizacion.cliente.tipo_cliente == 'EMPRESA'
+        else 0
+    )
+    total_nuevo = subtotal_nuevo + iva_nuevo
+    excedente_nuevo = max(evento.total_abonado - total_nuevo, 0)
+    if excedente_nuevo and request.POST.get('confirmar_excedente') != 'si':
+        messages.error(
+            request,
+            'Confirma cómo se resolverá el excedente de abonos antes de guardar.',
+        )
+        errores = True
+
+    if errores:
+        return _render_modificacion_pedido(request, evento, request.POST, items)
+
+    pedido_anterior = _snapshot_pedido(evento, detalles_anteriores)
+    total_anterior = cotizacion.monto_total
+    cotizacion.detalles.all().delete()
+    for item in cantidades_por_producto.values():
+        Detalle.objects.create(
+            cotizacion=cotizacion,
+            menu=item['producto'],
+            cantidad_raciones=item['cantidad'],
+            precio_unitario_aplicado=item['precio_unitario'],
+            subtotal=item['cantidad'] * item['precio_unitario'],
+        )
+
+    cotizacion.fecha_evento = fecha_evento
+    cotizacion.hora_entrega = hora_entrega
+    cotizacion.direccion_entrega = direccion
+    cotizacion.observaciones = observaciones
+    cotizacion.recalcular_totales()
+
+    evento.fecha_evento = fecha_evento
+    evento.hora_entrega = hora_entrega
+    evento.direccion_entrega = direccion
+    evento.observaciones = observaciones
+    evento.save(update_fields=[
+        'fecha_evento',
+        'hora_entrega',
+        'direccion_entrega',
+        'observaciones',
+    ])
+
+    detalles_nuevos = list(
+        cotizacion.detalles.select_related('menu').order_by('id')
+    )
+    ModificacionCotizacion.objects.create(
+        cotizacion=cotizacion,
+        usuario=request.user,
+        motivo=motivo,
+        total_anterior=total_anterior,
+        total_nuevo=cotizacion.monto_total,
+        pedido_anterior=pedido_anterior,
+        pedido_nuevo=_snapshot_pedido(evento, detalles_nuevos),
+    )
+
+    if excedente_nuevo:
+        messages.success(
+            request,
+            f'Modificación guardada. Los abonos superan el nuevo total en ${excedente_nuevo:,}; coordina una devolución o acuerda dejarlo a favor.',
+        )
+    else:
+        messages.success(request, 'Modificación guardada y registrada en el historial del evento.')
+    return redirect('detalle_evento', evento_id=evento.id)
 
 
 @login_required

@@ -12,10 +12,16 @@
         <small style="color:var(--primary); font-weight:700;">{{ evento.cotizacion.codigo }}</small>
         <h1 style="margin:4px 0 8px;">{{ evento.cotizacion.cliente.nombre }}</h1>
       </div>
-      <span class="pill {% if evento.saldo_pendiente == 0 %}pill-ok{% else %}pill-amber{% endif %}">
-        {% if evento.saldo_pendiente == 0 %}Pagado 100%{% else %}Saldo Pendiente{% endif %}
+      <span class="pill {% if evento.excedente_abonos %}pill-amber{% elif evento.saldo_pendiente == 0 %}pill-ok{% else %}pill-amber{% endif %}">
+        {% if evento.excedente_abonos %}Excedente de abonos{% elif evento.saldo_pendiente == 0 %}Pagado 100%{% else %}Saldo Pendiente{% endif %}
       </span>
     </div>
+
+    {% if puede_editar and evento.cotizacion.estado_cotizacion == 'APROBADA' %}
+      <a href="{% url 'modificar_pedido_evento' evento.id %}" class="btn btn-primary" style="margin:8px 0 12px;">
+        Modificar pedido
+      </a>
+    {% endif %}
 
     <p><strong>📅 Fecha y Hora:</strong> {{ evento.fecha_evento }} a las {{ evento.hora_entrega|time:"H:i" }} hrs</p>
     <p><strong>📍 Dirección:</strong> {{ evento.direccion_entrega }}</p>
@@ -41,6 +47,39 @@
         {% endfor %}
       </tbody>
     </table>
+
+    {% if puede_editar and evento.cotizacion.modificaciones.all %}
+      <h3 style="margin-top:24px;">Historial de modificaciones</h3>
+      {% for modificacion in evento.cotizacion.modificaciones.all %}
+        <details class="modificacion-historial">
+          <summary>
+            {{ modificacion.creado_en|date:"d/m/Y H:i" }} · {{ modificacion.usuario.get_full_name|default:modificacion.usuario.username }}
+            · {{ modificacion.total_anterior|clp }} → {{ modificacion.total_nuevo|clp }}
+          </summary>
+          <p><strong>Motivo:</strong> {{ modificacion.motivo }}</p>
+          <div class="modificacion-versiones">
+            <div>
+              <strong>Antes</strong>
+              <p>{{ modificacion.pedido_anterior.fecha_evento }} · {{ modificacion.pedido_anterior.hora_entrega }} · {{ modificacion.pedido_anterior.direccion_entrega }}</p>
+              <ul>
+                {% for item in modificacion.pedido_anterior.productos %}
+                  <li>{{ item.cantidad }} × {{ item.producto }} — {{ item.subtotal|clp }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+            <div>
+              <strong>Después</strong>
+              <p>{{ modificacion.pedido_nuevo.fecha_evento }} · {{ modificacion.pedido_nuevo.hora_entrega }} · {{ modificacion.pedido_nuevo.direccion_entrega }}</p>
+              <ul>
+                {% for item in modificacion.pedido_nuevo.productos %}
+                  <li>{{ item.cantidad }} × {{ item.producto }} — {{ item.subtotal|clp }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          </div>
+        </details>
+      {% endfor %}
+    {% endif %}
   </div>
 
   <div class="card">
@@ -57,6 +96,11 @@
         <strong>Saldo Pendiente:</strong><strong>{{ evento.saldo_pendiente|clp }}</strong>
       </div>
     </div>
+    {% if evento.excedente_abonos %}
+      <div class="alert alert-warning">
+        Los abonos superan el total actualizado en {{ evento.excedente_abonos|clp }}. Coordina una devolución o acuerda dejarlo a favor; los pagos registrados no se modificaron.
+      </div>
+    {% endif %}
 
     {% if puede_editar and evento.saldo_pendiente > 0 %}
       <button type="button" class="btn btn-primary" style="width:100%; justify-content:center; margin-bottom:18px;" onclick="document.getElementById('modal-abono').classList.add('open')">

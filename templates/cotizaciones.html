@@ -83,6 +83,9 @@
             <div class="quote-actions">
               <a href="{% url 'agenda' %}?anio={{ c.evento.fecha_evento|date:'Y' }}&amp;mes={{ c.evento.fecha_evento|date:'n' }}" class="btn btn-secondary">Ver Agenda</a>
               <a href="{% url 'detalle_evento' c.evento.id %}" class="btn btn-secondary">Ver abonos</a>
+              {% if puede_editar and c.estado_cotizacion == 'APROBADA' %}
+                <a href="{% url 'modificar_pedido_evento' c.evento.id %}" class="btn btn-primary quote-action-full">Modificar pedido</a>
+              {% endif %}
             </div>
           {% else %}
             —
@@ -280,13 +283,16 @@
         <div data-role="items-error" class="alert alert-error" hidden>Agrega al menos un producto válido a la cotización.</div>
         <div data-role="lista-items">
           {% for detalle in cotizacion_edicion.detalles.all %}
-            <div class="item-row" data-subtotal="{{ detalle.subtotal }}" style="display:flex; justify-content:space-between; align-items:center; background:#fff; padding:8px 12px; border-radius:8px; margin-bottom:6px; border:1px solid #EAE4E7;">
-              <span><strong>{{ detalle.cantidad_raciones }}x</strong> {{ detalle.menu.nombre_producto }} <small style="color:#6B6670;">({{ detalle.precio_unitario_aplicado|clp }} c/u)</small></span>
-              <div style="display:flex; align-items:center; gap:10px;">
-                <strong>{{ detalle.subtotal|clp }}</strong>
+            <div class="item-row" data-menu-id="{{ detalle.menu_id }}" data-unit-price="{{ detalle.precio_unitario_aplicado }}" data-subtotal="{{ detalle.subtotal }}">
+              <span class="item-row-description"><strong data-role="item-quantity-label">{{ detalle.cantidad_raciones }}x</strong> {{ detalle.menu.nombre_producto }} <small>({{ detalle.precio_unitario_aplicado|clp }} c/u)</small></span>
+              <div class="item-row-controls">
+                <label class="item-row-quantity">
+                  Cantidad
+                  <input type="number" name="cantidad[]" data-role="item-quantity" value="{{ detalle.cantidad_raciones }}" min="1" step="1" required aria-label="Cantidad de {{ detalle.menu.nombre_producto }}">
+                </label>
+                <strong data-role="item-subtotal">{{ detalle.subtotal|clp }}</strong>
                 <input type="hidden" name="menu_id[]" value="{{ detalle.menu_id }}">
-                <input type="hidden" name="cantidad[]" value="{{ detalle.cantidad_raciones }}">
-                <button type="button" onclick="this.closest('.item-row').remove(); recalcularTotal('form-editar-cotizacion');" style="border:none; background:none; color:#C5221F; cursor:pointer; font-weight:700;">✕</button>
+                <button type="button" class="item-row-remove" data-role="remove-item" aria-label="Quitar {{ detalle.menu.nombre_producto }} de la cotización">✕</button>
               </div>
             </div>
           {% endfor %}
@@ -341,25 +347,85 @@ function agregarFilaProducto(formId) {
   const id = opt.value;
   const nombre = opt.dataset.nombre;
   const precio = parseInt(opt.dataset.precio);
-  const sub = precio * cant;
+  const lista = form.querySelector('[data-role="lista-items"]');
+  let fila = Array.from(lista.querySelectorAll('.item-row'))
+    .find(item => item.dataset.menuId === id);
 
-  const fila = document.createElement('div');
-  fila.className = 'item-row';
-  fila.dataset.subtotal = sub;
-  fila.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#fff; padding:8px 12px; border-radius:8px; margin-bottom:6px; border:1px solid #EAE4E7;';
-  fila.innerHTML = `
-    <span><strong>${cant}x</strong> ${nombre} <small style="color:#6B6670;">($${precio.toLocaleString('es-CL')} c/u)</small></span>
-    <div style="display:flex; align-items:center; gap:10px;">
-      <strong>$${sub.toLocaleString('es-CL')}</strong>
-      <input type="hidden" name="menu_id[]" value="${id}">
-      <input type="hidden" name="cantidad[]" value="${cant}">
-      <button type="button" onclick="this.closest('.item-row').remove(); recalcularTotal('${formId}');" style="border:none; background:none; color:#C5221F; cursor:pointer; font-weight:700;">✕</button>
-    </div>
-  `;
-  form.querySelector('[data-role="lista-items"]').appendChild(fila);
+  if (fila) {
+    const cantidad = fila.querySelector('[data-role="item-quantity"]');
+    cantidad.value = String((parseInt(cantidad.value, 10) || 0) + cant);
+    actualizarFilaProducto(fila);
+  } else {
+    fila = crearFilaProducto(id, nombre, precio, cant);
+    lista.appendChild(fila);
+    actualizarFilaProducto(fila);
+  }
+
   form.querySelector('[data-role="items-error"]').hidden = true;
   cancelarSeleccionProducto(formId);
-  recalcularTotal(formId);
+}
+
+function crearFilaProducto(id, nombre, precio, cantidad) {
+  const fila = document.createElement('div');
+  fila.className = 'item-row';
+  fila.dataset.menuId = id;
+  fila.dataset.unitPrice = precio;
+
+  const descripcion = document.createElement('span');
+  descripcion.className = 'item-row-description';
+  const etiquetaCantidad = document.createElement('strong');
+  etiquetaCantidad.dataset.role = 'item-quantity-label';
+  descripcion.appendChild(etiquetaCantidad);
+  descripcion.appendChild(document.createTextNode(` ${nombre} `));
+  const precioUnitario = document.createElement('small');
+  precioUnitario.textContent = `($${precio.toLocaleString('es-CL')} c/u)`;
+  descripcion.appendChild(precioUnitario);
+
+  const controles = document.createElement('div');
+  controles.className = 'item-row-controls';
+  const labelCantidad = document.createElement('label');
+  labelCantidad.className = 'item-row-quantity';
+  labelCantidad.appendChild(document.createTextNode('Cantidad'));
+  const inputCantidad = document.createElement('input');
+  inputCantidad.type = 'number';
+  inputCantidad.name = 'cantidad[]';
+  inputCantidad.dataset.role = 'item-quantity';
+  inputCantidad.min = '1';
+  inputCantidad.step = '1';
+  inputCantidad.required = true;
+  inputCantidad.value = cantidad;
+  inputCantidad.setAttribute('aria-label', `Cantidad de ${nombre}`);
+  labelCantidad.appendChild(inputCantidad);
+
+  const subtotal = document.createElement('strong');
+  subtotal.dataset.role = 'item-subtotal';
+  const menuId = document.createElement('input');
+  menuId.type = 'hidden';
+  menuId.name = 'menu_id[]';
+  menuId.value = id;
+  const quitar = document.createElement('button');
+  quitar.type = 'button';
+  quitar.className = 'item-row-remove';
+  quitar.dataset.role = 'remove-item';
+  quitar.setAttribute('aria-label', `Quitar ${nombre} de la cotización`);
+  quitar.textContent = '✕';
+
+  controles.append(labelCantidad, subtotal, menuId, quitar);
+  fila.append(descripcion, controles);
+  return fila;
+}
+
+function actualizarFilaProducto(fila) {
+  const cantidad = parseInt(fila.querySelector('[data-role="item-quantity"]').value, 10);
+  const precio = parseInt(fila.dataset.unitPrice, 10);
+  if (!Number.isInteger(cantidad) || cantidad <= 0) return;
+
+  const subtotal = cantidad * precio;
+  fila.dataset.subtotal = subtotal;
+  fila.querySelector('[data-role="item-quantity-label"]').textContent = `${cantidad}x`;
+  fila.querySelector('[data-role="item-subtotal"]').textContent =
+    '$' + subtotal.toLocaleString('es-CL');
+  recalcularTotal(fila.closest('form').id);
 }
 
 function mostrarControlesProducto(formId) {
@@ -381,6 +447,18 @@ function cancelarSeleccionProducto(formId) {
 
 function prepararFormularioCotizacion(formId) {
   const form = document.getElementById(formId);
+  const lista = form.querySelector('[data-role="lista-items"]');
+  lista.addEventListener('input', function(event) {
+    if (event.target.matches('[data-role="item-quantity"]')) {
+      actualizarFilaProducto(event.target.closest('.item-row'));
+    }
+  });
+  lista.addEventListener('click', function(event) {
+    const boton = event.target.closest('[data-role="remove-item"]');
+    if (!boton) return;
+    boton.closest('.item-row').remove();
+    recalcularTotal(formId);
+  });
   form.addEventListener('submit', function() {
     if (form.querySelectorAll('.item-row').length === 0) {
       form.querySelector('[data-role="items-error"]').hidden = false;

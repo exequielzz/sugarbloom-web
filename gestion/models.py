@@ -2,6 +2,7 @@ from django.db import models
 
 from decimal import Decimal
 from django.db import models
+from django.conf import settings
 from django.core.exceptions import ValidationError
 
 
@@ -92,6 +93,32 @@ class Evento(models.Model):
     @property
     def saldo_pendiente(self):
         return max(self.cotizacion.monto_total - self.total_abonado, 0)
+
+    @property
+    def excedente_abonos(self):
+        return max(self.total_abonado - self.cotizacion.monto_total, 0)
+
+
+class ModificacionCotizacion(models.Model):
+    cotizacion = models.ForeignKey(
+        Cotizacion,
+        on_delete=models.PROTECT,
+        related_name='modificaciones',
+    )
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='modificaciones_cotizaciones',
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    motivo = models.CharField(max_length=500)
+    total_anterior = models.PositiveIntegerField()
+    total_nuevo = models.PositiveIntegerField()
+    pedido_anterior = models.JSONField(default=dict)
+    pedido_nuevo = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ['-creado_en', '-id']
 
 
 class PagoAbono(models.Model):

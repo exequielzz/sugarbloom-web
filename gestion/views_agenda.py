@@ -61,7 +61,11 @@ def vista_agenda(request):
 @login_required
 def detalle_evento(request, evento_id):
     evento = get_object_or_404(
-        Evento.objects.select_related('cotizacion__cliente').prefetch_related('cotizacion__detalles__menu', 'pagos'),
+        Evento.objects.select_related('cotizacion__cliente').prefetch_related(
+            'cotizacion__detalles__menu',
+            'cotizacion__modificaciones__usuario',
+            'pagos',
+        ),
         id=evento_id
     )
     return render(request, 'detalle_evento.html', {
