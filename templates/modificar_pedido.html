@@ -28,7 +28,7 @@
   <div class="modificar-pedido-grid">
     <div>
       <label for="modificar-fecha">Fecha de entrega *</label>
-      <input id="modificar-fecha" type="date" name="fecha_evento" value="{{ valores.fecha_evento }}" required>
+      <input id="modificar-fecha" type="date" name="fecha_evento" value="{{ valores.fecha_evento }}" min="{{ fecha_minima|date:'Y-m-d' }}" required>
     </div>
     <div>
       <label for="modificar-hora">Hora de entrega *</label>
@@ -36,13 +36,20 @@
     </div>
     <div class="modificar-pedido-direccion">
       <label for="modificar-direccion">Dirección *</label>
-      <input id="modificar-direccion" type="text" name="direccion" maxlength="200" value="{{ valores.direccion }}" required>
+      <input id="modificar-direccion" type="text" name="direccion" maxlength="150" value="{{ valores.direccion }}" required>
     </div>
     <div class="modificar-pedido-observaciones">
       <label for="modificar-observaciones">Observaciones</label>
-      <textarea id="modificar-observaciones" name="observaciones" rows="2">{{ valores.observaciones }}</textarea>
+      <textarea id="modificar-observaciones" name="observaciones" maxlength="300" rows="2">{{ valores.observaciones }}</textarea>
     </div>
   </div>
+  <div data-role="delivery-warning" class="alert alert-warning">
+    Esta entrega tiene menos de 48 horas de anticipación. Confirma la disponibilidad antes de continuar.
+  </div>
+  <label data-role="delivery-confirmation" class="confirmation-check">
+    <input type="checkbox" name="confirmar_poca_anticipacion" value="si">
+    Confirmo que puedo preparar el pedido con esta anticipación.
+  </label>
 
   <h2>Productos</h2>
   <p class="form-help">Los productos ya acordados conservan su precio unitario. Los productos nuevos usan el precio actual del catálogo.</p>
@@ -58,11 +65,11 @@
     </select>
     <div data-role="product-controls" class="product-picker-controls" hidden>
       <label for="modificar-cantidad">Cantidad *</label>
-      <input id="modificar-cantidad" type="number" value="0" min="1" step="1" disabled data-role="input-cantidad">
+      <input id="modificar-cantidad" type="number" value="0" min="1" max="99" step="1" disabled data-role="input-cantidad">
       <button type="button" class="btn btn-primary" onclick="agregarFilaProducto()">+ Agregar</button>
       <button type="button" class="btn btn-secondary" onclick="cancelarSeleccionProducto()">Cancelar</button>
     </div>
-    <div data-role="selection-error" class="field-error" hidden>Ingresa una cantidad mayor a cero.</div>
+    <div data-role="selection-error" class="field-error" hidden>La cantidad debe estar entre 1 y 99 por producto.</div>
   </div>
 
   <div data-role="items-error" class="alert alert-error" hidden>Agrega al menos un producto válido al pedido.</div>
@@ -77,7 +84,7 @@
         <div class="item-row-controls">
           <label class="item-row-quantity">
             Cantidad
-            <input type="number" name="cantidad[]" data-role="item-quantity" value="{{ item.cantidad }}" min="1" step="1" required aria-label="Cantidad de {{ item.nombre }}">
+            <input type="number" name="cantidad[]" data-role="item-quantity" value="{{ item.cantidad }}" min="1" max="99" step="1" required aria-label="Cantidad de {{ item.nombre }}">
           </label>
           <strong data-role="item-subtotal">{{ item.subtotal|clp }}</strong>
           <input type="hidden" name="menu_id[]" value="{{ item.menu_id }}">
@@ -122,6 +129,51 @@
 <script>
 const form = document.getElementById('form-modificar-pedido');
 const lista = form.querySelector('[data-role="lista-items"]');
+
+function prepararAvisoAnticipacion() {
+  const fechaInput = form.querySelector('[name="fecha_evento"]');
+  const horaInput = form.querySelector('[name="hora_entrega"]');
+  const aviso = form.querySelector('[data-role="delivery-warning"]');
+  const confirmacion = form.querySelector('[data-role="delivery-confirmation"]');
+  const checkbox = confirmacion.querySelector('input');
+
+  function actualizarAviso() {
+    if (!fechaInput.value || !horaInput.value) {
+      aviso.hidden = true;
+      confirmacion.hidden = true;
+      checkbox.required = false;
+      return;
+    }
+
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const fechaSeleccionada = new Date(`${fechaInput.value}T00:00`);
+    if (fechaSeleccionada < hoy) {
+      aviso.hidden = true;
+      confirmacion.hidden = true;
+      checkbox.required = false;
+      return;
+    }
+
+    const entrega = new Date(`${fechaInput.value}T${horaInput.value}`);
+    const menosDe48Horas = entrega.getTime() - Date.now() < 48 * 60 * 60 * 1000;
+    aviso.hidden = !menosDe48Horas;
+    confirmacion.hidden = !menosDe48Horas;
+    checkbox.required = menosDe48Horas;
+  }
+
+  [fechaInput, horaInput].forEach(input => {
+    input.addEventListener('input', function() {
+      checkbox.checked = false;
+      actualizarAviso();
+    });
+    input.addEventListener('change', function() {
+      checkbox.checked = false;
+      actualizarAviso();
+    });
+  });
+  actualizarAviso();
+}
 
 function formatoCLP(valor) {
   return '$' + Number(valor).toLocaleString('es-CL');
@@ -203,6 +255,7 @@ function crearFilaProducto(id, nombre, precio, cantidad) {
   inputCantidad.name = 'cantidad[]';
   inputCantidad.dataset.role = 'item-quantity';
   inputCantidad.min = '1';
+  inputCantidad.max = '99';
   inputCantidad.step = '1';
   inputCantidad.required = true;
   inputCantidad.value = cantidad;
@@ -232,7 +285,7 @@ function agregarFilaProducto() {
   const opcion = selector.options[selector.selectedIndex];
   const inputCantidad = form.querySelector('[data-role="input-cantidad"]');
   const cantidad = parseInt(inputCantidad.value, 10) || 0;
-  if (!opcion || !opcion.value || cantidad <= 0) {
+  if (!opcion || !opcion.value || cantidad <= 0 || cantidad > 99) {
     form.querySelector('[data-role="selection-error"]').hidden = false;
     return;
   }
@@ -242,7 +295,12 @@ function agregarFilaProducto() {
     .find(fila => fila.dataset.menuId === id);
   if (filaExistente) {
     const cantidadActual = filaExistente.querySelector('[data-role="item-quantity"]');
-    cantidadActual.value = String((parseInt(cantidadActual.value, 10) || 0) + cantidad);
+    const nuevaCantidad = (parseInt(cantidadActual.value, 10) || 0) + cantidad;
+    if (nuevaCantidad > 99) {
+      form.querySelector('[data-role="selection-error"]').hidden = false;
+      return;
+    }
+    cantidadActual.value = String(nuevaCantidad);
     actualizarFilaProducto(filaExistente);
   } else {
     const fila = crearFilaProducto(
@@ -291,6 +349,7 @@ form.addEventListener('submit', event => {
   }
 });
 
+prepararAvisoAnticipacion();
 Array.from(lista.querySelectorAll('.item-row')).forEach(actualizarFilaProducto);
 recalcularTotales();
 </script>

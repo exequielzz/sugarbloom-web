@@ -1,6 +1,9 @@
+import re
+from datetime import timedelta
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import (
     Cliente,
@@ -76,14 +79,36 @@ class CotizacionEdicionTests(TestCase):
         response = self.client.get(
             reverse('editar_cotizacion', args=[self.cotizacion.id])
         )
+        html = response.content.decode()
 
         self.assertContains(response, 'Editar Cotización COT-2026-001')
+        self.assertContains(
+            response,
+            f'min="{timezone.localdate().isoformat()}"',
+        )
         self.assertContains(response, 'value="Cliente de prueba"')
         self.assertContains(response, 'value="2026-12-20"')
         self.assertContains(response, 'value="Calle de prueba 123"')
+        self.assertNotContains(response, 'Aviso: el teléfono no puede superar los 20 caracteres.')
         self.assertContains(response, 'value="2"')
+        self.assertIn('name="nombre" id="cli-nombre" maxlength="100"', html)
+        self.assertIn('name="telefono" id="cli-telefono" maxlength="20"', html)
+        self.assertIn('name="correo" id="cli-correo" maxlength="100"', html)
+        self.assertIn('name="direccion" maxlength="150"', html)
+        self.assertIn('name="observaciones" maxlength="300"', html)
         self.assertRegex(
-            response.content.decode(),
+            html,
+            r'<input type="email" name="correo" id="cli-correo" maxlength="100"[^>]*>',
+        )
+        self.assertNotIn(
+            'required',
+            re.search(
+                r'<input type="email" name="correo" id="cli-correo" maxlength="100"[^>]*>',
+                html,
+            ).group(0),
+        )
+        self.assertRegex(
+            html,
             r'id="editar-cantidad"[^>]*disabled',
         )
 
@@ -209,6 +234,228 @@ class CotizacionEdicionTests(TestCase):
         self.assertEqual(detalle.cantidad_raciones, 5)
         self.assertEqual(detalle.subtotal, 60000)
 
+    def test_create_rejects_phone_over_20_characters(self):
+        response = self.client.post(
+            reverse('crear_cotizacion'),
+            {
+                'nombre': 'Cliente nuevo',
+                'contacto': '123456789012345678901',
+                'fecha_evento': '2026-12-25',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle Nueva 456',
+                'menu_id[]': [str(self.producto.id)],
+                'cantidad[]': ['2'],
+            },
+        )
+
+        self.assertContains(response, 'El WhatsApp no puede superar los 20 caracteres.')
+        self.assertContains(response, 'aria-invalid="true"')
+        self.assertNotContains(response, 'Aviso: el teléfono no puede superar los 20 caracteres.')
+        self.assertContains(response, 'document.querySelector')
+        self.assertEqual(
+            response.context['form_data']['telefono'],
+            '123456789012345678901',
+        )
+        self.assertEqual(Cotizacion.objects.count(), 1)
+
+    def test_edit_rejects_phone_over_20_characters(self):
+        response = self.client.post(
+            reverse('editar_cotizacion', args=[self.cotizacion.id]),
+            {
+                'nombre': 'Cliente de prueba',
+                'contacto': '123456789012345678901',
+                'fecha_evento': '2026-12-20',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle de prueba 123',
+                'menu_id[]': [str(self.producto.id)],
+                'cantidad[]': ['3'],
+            },
+        )
+
+        self.assertContains(response, 'El WhatsApp no puede superar los 20 caracteres.')
+        self.assertContains(response, 'aria-invalid="true"')
+        self.assertNotContains(response, 'Aviso: el teléfono no puede superar los 20 caracteres.')
+        self.assertEqual(
+            response.context['form_data']['telefono'],
+            '123456789012345678901',
+        )
+        self.cotizacion.refresh_from_db()
+        self.assertEqual(self.cotizacion.cliente.telefono, '987654321')
+        self.assertEqual(self.cotizacion.detalles.get().cantidad_raciones, 2)
+
+    def test_create_accepts_optional_email_without_whatsapp(self):
+        response = self.client.post(
+            reverse('crear_cotizacion'),
+            {
+                'nombre': 'Cliente con correo',
+                'telefono': '',
+                'correo': 'cliente@example.com',
+                'fecha_evento': '2026-12-25',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle Nueva 456',
+                'menu_id[]': [str(self.producto.id)],
+                'cantidad[]': ['2'],
+            },
+        )
+
+        self.assertRedirects(response, reverse('cotizaciones'))
+        cliente = Cliente.objects.get(nombre='Cliente con correo')
+        self.assertEqual(cliente.correo, 'cliente@example.com')
+        self.assertEqual(cliente.telefono, '')
+
+    def test_create_updates_contact_details_for_an_existing_client(self):
+        response = self.client.post(
+            reverse('crear_cotizacion'),
+            {
+                'nombre': self.cliente.nombre,
+                'telefono': '123456789',
+                'correo': 'actualizado@example.com',
+                'fecha_evento': '2026-12-25',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle Nueva 456',
+                'menu_id[]': [str(self.producto.id)],
+                'cantidad[]': ['2'],
+            },
+        )
+
+        self.assertRedirects(response, reverse('cotizaciones'))
+        self.cliente.refresh_from_db()
+        self.assertEqual(self.cliente.telefono, '123456789')
+        self.assertEqual(self.cliente.correo, 'actualizado@example.com')
+
+    def test_create_rejects_text_fields_above_their_limits(self):
+        casos = [
+            ('nombre', 'N' * 101, 'nombre'),
+            ('correo', 'c' * 101, 'correo'),
+            ('direccion', 'D' * 151, 'direccion'),
+            ('observaciones', 'O' * 301, 'observaciones'),
+        ]
+        for campo, valor, error_campo in casos:
+            with self.subTest(campo=campo):
+                datos = {
+                    'nombre': 'Cliente nuevo',
+                    'telefono': '987654321',
+                    'correo': '',
+                    'fecha_evento': '2026-12-25',
+                    'hora_entrega': '17:30',
+                    'direccion': 'Calle Nueva 456',
+                    'observaciones': '',
+                    'menu_id[]': [str(self.producto.id)],
+                    'cantidad[]': ['2'],
+                }
+                datos[campo] = valor
+                response = self.client.post(reverse('crear_cotizacion'), datos)
+
+                self.assertIn(error_campo, response.context['field_errors'])
+                self.assertEqual(Cotizacion.objects.count(), 1)
+
+    def test_create_rejects_delivery_before_today(self):
+        response = self.client.post(
+            reverse('crear_cotizacion'),
+            {
+                'nombre': 'Cliente nuevo',
+                'contacto': '987654321',
+                'fecha_evento': (timezone.localdate() - timedelta(days=1)).isoformat(),
+                'hora_entrega': '17:30',
+                'direccion': 'Calle Nueva 456',
+                'menu_id[]': [str(self.producto.id)],
+                'cantidad[]': ['2'],
+            },
+            follow=True,
+        )
+
+        self.assertContains(response, 'La fecha de entrega no puede ser anterior a hoy.')
+        self.assertEqual(Cotizacion.objects.count(), 1)
+
+    def test_create_warns_and_requires_confirmation_under_48_hours(self):
+        fecha_entrega = timezone.localtime(timezone.now()) + timedelta(hours=24)
+        datos = {
+            'nombre': 'Cliente nuevo',
+            'contacto': '987654321',
+            'fecha_evento': fecha_entrega.date().isoformat(),
+            'hora_entrega': fecha_entrega.strftime('%H:%M'),
+            'direccion': 'Calle Nueva 456',
+            'menu_id[]': [str(self.producto.id)],
+            'cantidad[]': ['2'],
+        }
+
+        response = self.client.post(
+            reverse('crear_cotizacion'),
+            datos,
+            follow=True,
+        )
+        self.assertContains(
+            response,
+            'La entrega es con menos de 48 horas de anticipación.',
+        )
+        self.assertEqual(Cotizacion.objects.count(), 1)
+
+        datos['confirmar_poca_anticipacion'] = 'si'
+        response = self.client.post(reverse('crear_cotizacion'), datos)
+
+        self.assertRedirects(response, reverse('cotizaciones'))
+        self.assertEqual(Cotizacion.objects.count(), 2)
+
+    def test_create_rejects_quantity_above_99(self):
+        response = self.client.post(
+            reverse('crear_cotizacion'),
+            {
+                'nombre': 'Cliente nuevo',
+                'contacto': '987654321',
+                'tipo_cliente': 'PARTICULAR',
+                'fecha_evento': '2026-12-25',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle Nueva 456',
+                'menu_id[]': [str(self.producto.id)],
+                'cantidad[]': ['100'],
+            },
+            follow=True,
+        )
+
+        self.assertContains(response, 'La cantidad máxima por producto es 99.')
+        self.assertEqual(Cotizacion.objects.count(), 1)
+
+    def test_create_rejects_duplicate_rows_over_99(self):
+        response = self.client.post(
+            reverse('crear_cotizacion'),
+            {
+                'nombre': 'Cliente nuevo',
+                'contacto': '987654321',
+                'tipo_cliente': 'PARTICULAR',
+                'fecha_evento': '2026-12-25',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle Nueva 456',
+                'menu_id[]': [str(self.producto.id), str(self.producto.id)],
+                'cantidad[]': ['50', '50'],
+            },
+            follow=True,
+        )
+
+        self.assertContains(response, 'La cantidad máxima por producto es 99.')
+        self.assertEqual(Cotizacion.objects.count(), 1)
+
+    def test_create_accepts_quantity_99(self):
+        response = self.client.post(
+            reverse('crear_cotizacion'),
+            {
+                'nombre': 'Cliente nuevo',
+                'contacto': '987654321',
+                'tipo_cliente': 'PARTICULAR',
+                'fecha_evento': '2026-12-25',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle Nueva 456',
+                'menu_id[]': [str(self.producto.id)],
+                'cantidad[]': ['99'],
+            },
+        )
+
+        self.assertRedirects(response, reverse('cotizaciones'))
+        cotizacion = Cotizacion.objects.exclude(pk=self.cotizacion.pk).get()
+        self.assertEqual(
+            cotizacion.detalles.get(menu=self.producto).cantidad_raciones,
+            99,
+        )
+
     def test_edit_groups_repeated_products_and_preserves_historical_price(self):
         response = self.client.post(
             reverse('editar_cotizacion', args=[self.cotizacion.id]),
@@ -231,6 +478,25 @@ class CotizacionEdicionTests(TestCase):
         self.assertEqual(detalle.cantidad_raciones, 5)
         self.assertEqual(detalle.precio_unitario_aplicado, 10000)
         self.assertEqual(detalle.subtotal, 50000)
+
+    def test_edit_rejects_quantity_above_99(self):
+        response = self.client.post(
+            reverse('editar_cotizacion', args=[self.cotizacion.id]),
+            {
+                'nombre': 'Cliente de prueba',
+                'contacto': '987654321',
+                'tipo_cliente': 'PARTICULAR',
+                'fecha_evento': '2026-12-20',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle de prueba 123',
+                'menu_id[]': [str(self.producto.id)],
+                'cantidad[]': ['100'],
+            },
+            follow=True,
+        )
+
+        self.assertContains(response, 'La cantidad máxima por producto es 99.')
+        self.assertEqual(self.cotizacion.detalles.get().cantidad_raciones, 2)
 
     def test_edit_without_products_returns_an_error_instead_of_saving(self):
         response = self.client.post(
@@ -293,6 +559,71 @@ class CotizacionEdicionTests(TestCase):
             reverse('detalle_evento', args=[evento.id]),
         )
         self.assertEqual(Evento.objects.filter(cotizacion=self.cotizacion).count(), 1)
+
+
+class MenuPrecioMaximoTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.admin = user_model.objects.create_user(
+            username='admin-precio-maximo',
+            password='test-password',
+            is_staff=True,
+        )
+        self.client.force_login(self.admin)
+
+    def _datos_producto(self, nombre, precio):
+        return {
+            'nombre_producto': nombre,
+            'categoria': 'Banquetería',
+            'descripcion': '',
+            'precio_unitario': str(precio),
+        }
+
+    def test_creation_rejects_prices_above_one_million(self):
+        response = self.client.post(
+            reverse('crear_producto'),
+            self._datos_producto('Producto caro', 1_000_001),
+        )
+
+        self.assertContains(response, 'El precio no puede superar $1.000.000 CLP.')
+        self.assertFalse(Menu.objects.filter(nombre_producto='Producto caro').exists())
+
+    def test_creation_accepts_exactly_one_million(self):
+        response = self.client.post(
+            reverse('crear_producto'),
+            self._datos_producto('Producto al límite', 1_000_000),
+        )
+
+        self.assertRedirects(response, reverse('catalogo'))
+        self.assertEqual(
+            Menu.objects.get(nombre_producto='Producto al límite').precio_unitario,
+            1_000_000,
+        )
+
+    def test_existing_price_above_limit_can_stay_but_not_increase(self):
+        producto = Menu.objects.create(
+            nombre_producto='Producto antiguo',
+            precio_unitario=1_200_000,
+        )
+
+        response = self.client.get(
+            reverse('editar_producto', args=[producto.id])
+        )
+        self.assertContains(response, 'max="1200000"')
+
+        response = self.client.post(
+            reverse('editar_producto', args=[producto.id]),
+            self._datos_producto(producto.nombre_producto, 1_200_000),
+        )
+        self.assertRedirects(response, reverse('catalogo'))
+
+        response = self.client.post(
+            reverse('editar_producto', args=[producto.id]),
+            self._datos_producto(producto.nombre_producto, 1_200_001),
+        )
+        self.assertContains(response, 'El precio no puede superar $1.000.000 CLP.')
+        producto.refresh_from_db()
+        self.assertEqual(producto.precio_unitario, 1_200_000)
 
 
 class CotizacionCierreTests(TestCase):
@@ -510,10 +841,34 @@ class PedidoAprobadoModificacionTests(TestCase):
             reverse('modificar_pedido_evento', args=[self.evento.id])
         )
 
+        self.assertContains(response, 'name="direccion" maxlength="150"')
+        self.assertContains(response, 'name="observaciones" maxlength="300"')
         self.assertContains(
             response,
             f'data-precio="{self.cotizacion.detalles.get().precio_unitario_aplicado}"',
         )
+
+    def test_approved_order_rejects_address_and_observations_over_limits(self):
+        response = self.client.post(
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+            self._datos_modificacion(
+                [str(self.producto.id)],
+                ['3'],
+                direccion='D' * 151,
+                observaciones='O' * 301,
+            ),
+            follow=True,
+        )
+
+        self.assertContains(response, 'La dirección no puede superar los 150 caracteres.')
+        self.assertContains(
+            response,
+            'Las observaciones logísticas no pueden superar los 300 caracteres.',
+        )
+        self.assertEqual(ModificacionCotizacion.objects.count(), 0)
+        self.evento.refresh_from_db()
+        self.assertEqual(self.evento.direccion_entrega, 'Calle Original 123')
+        self.assertEqual(self.evento.observaciones, 'Montaje inicial')
 
     def test_approved_order_modification_updates_event_and_records_history(self):
         PagoAbono.objects.create(
@@ -563,6 +918,67 @@ class PedidoAprobadoModificacionTests(TestCase):
         self.assertEqual(modificacion.total_nuevo, 41650)
         self.assertEqual(modificacion.pedido_anterior['productos'][0]['cantidad'], 2)
         self.assertEqual(modificacion.pedido_nuevo['productos'][0]['cantidad'], 3)
+
+    def test_approved_order_rejects_a_past_delivery_date(self):
+        fecha_pasada = (timezone.localdate() - timedelta(days=1)).isoformat()
+        response = self.client.post(
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+            self._datos_modificacion(
+                [str(self.producto.id)],
+                ['3'],
+                fecha_evento=fecha_pasada,
+            ),
+            follow=True,
+        )
+
+        self.assertContains(response, 'La fecha de entrega no puede ser anterior a hoy.')
+        self.evento.refresh_from_db()
+        self.assertEqual(str(self.evento.fecha_evento), '2026-12-20')
+        self.assertEqual(self.cotizacion.detalles.get().cantidad_raciones, 2)
+
+    def test_approved_order_under_48_hours_requires_confirmation_but_can_continue(self):
+        fecha_entrega = timezone.localtime(timezone.now()) + timedelta(hours=24)
+        datos = self._datos_modificacion(
+            [str(self.producto.id)],
+            ['3'],
+            fecha_evento=fecha_entrega.date().isoformat(),
+            hora_entrega=fecha_entrega.strftime('%H:%M'),
+        )
+
+        response = self.client.post(
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+            datos,
+            follow=True,
+        )
+        self.assertContains(
+            response,
+            'La entrega es con menos de 48 horas de anticipación.',
+        )
+        self.cotizacion.refresh_from_db()
+        self.assertEqual(self.cotizacion.detalles.get().cantidad_raciones, 2)
+
+        datos['confirmar_poca_anticipacion'] = 'si'
+        response = self.client.post(
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+            datos,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('detalle_evento', args=[self.evento.id]),
+        )
+        self.evento.refresh_from_db()
+        self.assertEqual(self.evento.fecha_evento, fecha_entrega.date())
+
+    def test_approved_order_modification_rejects_quantity_above_99(self):
+        response = self.client.post(
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+            self._datos_modificacion([str(self.producto.id)], ['100']),
+            follow=True,
+        )
+
+        self.assertContains(response, 'La cantidad máxima por producto es 99.')
+        self.assertEqual(self.cotizacion.detalles.get().cantidad_raciones, 2)
 
     def test_overpayment_requires_acknowledgement_and_does_not_change_payments(self):
         PagoAbono.objects.create(

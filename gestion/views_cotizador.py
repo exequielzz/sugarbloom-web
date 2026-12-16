@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib import messages
@@ -20,12 +21,63 @@ def es_admin(user):
     return user.is_staff or user.is_superuser
 
 
+def fecha_entrega_menor_a_48_horas(fecha_evento, hora_entrega):
+    fecha_hora_entrega = timezone.make_aware(
+        datetime.combine(fecha_evento, hora_entrega),
+        timezone.get_current_timezone(),
+    )
+    return fecha_hora_entrega - timezone.now() < timedelta(hours=48)
+
+
+def _leer_contacto(request, cliente_actual=None):
+    if 'telefono' in request.POST or 'correo' in request.POST:
+        return (
+            request.POST.get('telefono', '').strip(),
+            request.POST.get('correo', '').strip(),
+        )
+
+    contacto_anterior = request.POST.get('contacto', '').strip()
+    if '@' in contacto_anterior:
+        telefono = cliente_actual.telefono if cliente_actual else ''
+        return telefono, contacto_anterior
+
+    correo = cliente_actual.correo if cliente_actual else ''
+    return contacto_anterior, correo
+
+
+def _validar_limites_cotizacion(nombre, telefono, correo, direccion, observaciones):
+    errores = {}
+    limites = [
+        ('nombre', nombre, Cliente.MAX_NOMBRE, 'El nombre'),
+        ('telefono', telefono, Cliente.MAX_TELEFONO, 'El WhatsApp'),
+        ('correo', correo, Cliente.MAX_CORREO, 'El correo'),
+        ('direccion', direccion, Cotizacion.MAX_DIRECCION, 'La dirección'),
+        (
+            'observaciones',
+            observaciones,
+            Cotizacion.MAX_OBSERVACIONES,
+            'Las observaciones logísticas',
+        ),
+    ]
+    for campo, valor, limite, etiqueta in limites:
+        if len(valor) > limite:
+            errores[campo] = f'{etiqueta} no puede superar los {limite} caracteres.'
+    if not telefono and not correo:
+        errores['contacto'] = 'Ingresa al menos un WhatsApp o un correo electrónico.'
+    return errores
+
+
 @login_required
 def vista_cotizaciones(request):
     return _render_vista_cotizaciones(request)
 
 
-def _render_vista_cotizaciones(request, cotizacion_edicion=None):
+def _render_vista_cotizaciones(
+    request,
+    cotizacion_edicion=None,
+    field_errors=None,
+    form_data=None,
+):
     cotizaciones = (
         Cotizacion.objects.select_related('cliente', 'evento')
         .prefetch_related('evento__pagos')
@@ -65,6 +117,10 @@ def _render_vista_cotizaciones(request, cotizacion_edicion=None):
         'cotizacion_edicion': cotizacion_edicion,
         'busqueda': busqueda,
         'estado_seleccionado': estado,
+        'fecha_minima': timezone.localdate(),
+        'field_errors': field_errors or {},
+        'form_data': form_data,
+        'abrir_modal_creacion': bool(field_errors and not cotizacion_edicion),
     })
 
 
@@ -153,10 +209,16 @@ def crear_cotizacion(request):
         return redirect('cotizaciones')
 
     nombre = request.POST.get('nombre', '').strip()
-    contacto = request.POST.get('contacto', '').strip()
+    telefono, correo = _leer_contacto(request)
     tipo_cliente = request.POST.get('tipo_cliente', 'PARTICULAR')
-    fecha_evento = request.POST.get('fecha_evento', '').strip()
-    hora_entrega = request.POST.get('hora_entrega', '15:00').strip()
+    try:
+        fecha_evento = parse_date(request.POST.get('fecha_evento', '').strip())
+    except ValueError:
+        fecha_evento = None
+    try:
+        hora_entrega = parse_time(request.POST.get('hora_entrega', '15:00').strip())
+    except ValueError:
+        hora_entrega = None
     direccion = request.POST.get('direccion', '').strip()
     observaciones = request.POST.get('observaciones', '').strip()
 
@@ -164,8 +226,40 @@ def crear_cotizacion(request):
     cantidades = request.POST.getlist('cantidad[]')
 
     # Validación de campos obligatorios
-    if not nombre or not contacto or not fecha_evento or not direccion:
+    if not nombre or not fecha_evento or not direccion:
         messages.error(request, 'Completa todos los campos obligatorios.')
+        return redirect('cotizaciones')
+    field_errors = _validar_limites_cotizacion(
+        nombre,
+        telefono,
+        correo,
+        direccion,
+        observaciones,
+    )
+    if field_errors:
+        return _render_vista_cotizaciones(
+            request,
+            field_errors=field_errors,
+            form_data={
+                **request.POST.dict(),
+                'telefono': telefono,
+                'correo': correo,
+            },
+        )
+    if fecha_evento < timezone.localdate():
+        messages.error(request, 'La fecha de entrega no puede ser anterior a hoy.')
+        return redirect('cotizaciones')
+    if not hora_entrega:
+        messages.error(request, 'Ingresa una hora de entrega válida.')
+        return redirect('cotizaciones')
+    if (
+        fecha_entrega_menor_a_48_horas(fecha_evento, hora_entrega)
+        and request.POST.get('confirmar_poca_anticipacion') != 'si'
+    ):
+        messages.error(
+            request,
+            'La entrega es con menos de 48 horas de anticipación. Confirma que puedes preparar el pedido.',
+        )
         return redirect('cotizaciones')
 
     # Filtrar ítems válidos (> 0)
@@ -177,11 +271,18 @@ def crear_cotizacion(request):
             if cant <= 0:
                 messages.error(request, 'La cantidad debe ser mayor a cero.')
                 return redirect('cotizaciones')
+            if cant > Detalle.MAX_CANTIDAD_PRODUCTO:
+                messages.error(request, 'La cantidad máxima por producto es 99.')
+                return redirect('cotizaciones')
             producto = get_object_or_404(Menu, id=m_id)
             productos_por_id[producto.id] = producto
-            cantidades_por_producto[producto.id] = (
+            nueva_cantidad = (
                 cantidades_por_producto.get(producto.id, 0) + cant
             )
+            if nueva_cantidad > Detalle.MAX_CANTIDAD_PRODUCTO:
+                messages.error(request, 'La cantidad máxima por producto es 99.')
+                return redirect('cotizaciones')
+            cantidades_por_producto[producto.id] = nueva_cantidad
         except (ValueError, TypeError):
             continue
 
@@ -194,14 +295,19 @@ def crear_cotizacion(request):
         return redirect('cotizaciones')
 
     # Crear o recuperar cliente
-    cliente, _ = Cliente.objects.get_or_create(
+    cliente, creado = Cliente.objects.get_or_create(
         nombre=nombre,
         defaults={
-            'correo': contacto if '@' in contacto else '',
-            'telefono': contacto if '@' not in contacto else '',
+            'correo': correo,
+            'telefono': telefono,
             'tipo_cliente': tipo_cliente,
         }
     )
+    if not creado:
+        if telefono:
+            cliente.telefono = telefono
+        if correo:
+            cliente.correo = correo
     cliente.tipo_cliente = tipo_cliente
     cliente.save()
 
@@ -274,17 +380,56 @@ def editar_cotizacion(request, cotizacion_id):
         return _render_vista_cotizaciones(request, cotizacion)
 
     nombre = request.POST.get('nombre', '').strip()
-    contacto = request.POST.get('contacto', '').strip()
+    telefono, correo = _leer_contacto(request, cotizacion.cliente)
     tipo_cliente = request.POST.get('tipo_cliente', 'PARTICULAR')
-    fecha_evento = request.POST.get('fecha_evento', '').strip()
-    hora_entrega = request.POST.get('hora_entrega', '15:00').strip()
+    try:
+        fecha_evento = parse_date(request.POST.get('fecha_evento', '').strip())
+    except ValueError:
+        fecha_evento = None
+    try:
+        hora_entrega = parse_time(request.POST.get('hora_entrega', '15:00').strip())
+    except ValueError:
+        hora_entrega = None
     direccion = request.POST.get('direccion', '').strip()
     observaciones = request.POST.get('observaciones', '').strip()
     menu_ids = request.POST.getlist('menu_id[]')
     cantidades = request.POST.getlist('cantidad[]')
 
-    if not nombre or not contacto or not fecha_evento or not direccion:
+    if not nombre or not fecha_evento or not direccion:
         messages.error(request, 'Completa todos los campos obligatorios.')
+        return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
+    field_errors = _validar_limites_cotizacion(
+        nombre,
+        telefono,
+        correo,
+        direccion,
+        observaciones,
+    )
+    if field_errors:
+        return _render_vista_cotizaciones(
+            request,
+            cotizacion_edicion=cotizacion,
+            field_errors=field_errors,
+            form_data={
+                **request.POST.dict(),
+                'telefono': telefono,
+                'correo': correo,
+            },
+        )
+    if fecha_evento < timezone.localdate():
+        messages.error(request, 'La fecha de entrega no puede ser anterior a hoy.')
+        return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
+    if not hora_entrega:
+        messages.error(request, 'Ingresa una hora de entrega válida.')
+        return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
+    if (
+        fecha_entrega_menor_a_48_horas(fecha_evento, hora_entrega)
+        and request.POST.get('confirmar_poca_anticipacion') != 'si'
+    ):
+        messages.error(
+            request,
+            'La entrega es con menos de 48 horas de anticipación. Confirma que puedes preparar el pedido.',
+        )
         return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
 
     cantidades_por_producto = {}
@@ -295,11 +440,18 @@ def editar_cotizacion(request, cotizacion_id):
             if cantidad <= 0:
                 messages.error(request, 'La cantidad debe ser mayor a cero.')
                 return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
+            if cantidad > Detalle.MAX_CANTIDAD_PRODUCTO:
+                messages.error(request, 'La cantidad máxima por producto es 99.')
+                return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
             producto = get_object_or_404(Menu, id=menu_id)
             productos_por_id[producto.id] = producto
-            cantidades_por_producto[producto.id] = (
+            nueva_cantidad = (
                 cantidades_por_producto.get(producto.id, 0) + cantidad
             )
+            if nueva_cantidad > Detalle.MAX_CANTIDAD_PRODUCTO:
+                messages.error(request, 'La cantidad máxima por producto es 99.')
+                return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
+            cantidades_por_producto[producto.id] = nueva_cantidad
         except (ValueError, TypeError):
             continue
 
@@ -312,12 +464,10 @@ def editar_cotizacion(request, cotizacion_id):
         return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
 
     cliente_actual = cotizacion.cliente
-    correo = contacto if '@' in contacto else ''
-    telefono = contacto if '@' not in contacto else ''
-    contacto_actual = cliente_actual.correo or cliente_actual.telefono
     if (
         nombre != cliente_actual.nombre
-        or contacto != contacto_actual
+        or correo != cliente_actual.correo
+        or telefono != cliente_actual.telefono
         or tipo_cliente != cliente_actual.tipo_cliente
     ):
         cliente, _ = Cliente.objects.get_or_create(
@@ -444,6 +594,7 @@ def _render_modificacion_pedido(request, evento, form_values=None, items=None):
         'total_nuevo': total_nuevo,
         'saldo_nuevo': max(total_nuevo - total_abonado, 0),
         'excedente_nuevo': max(total_abonado - total_nuevo, 0),
+        'fecha_minima': timezone.localdate(),
     })
 
 
@@ -482,8 +633,32 @@ def modificar_pedido_evento(request, evento_id):
     if not fecha_evento or not hora_entrega or not direccion:
         messages.error(request, 'Completa la fecha, hora y dirección de entrega.')
         errores = True
-    if len(direccion) > 200:
-        messages.error(request, 'La dirección no puede superar los 200 caracteres.')
+    if fecha_evento and fecha_evento < timezone.localdate():
+        messages.error(request, 'La fecha de entrega no puede ser anterior a hoy.')
+        errores = True
+    if (
+        fecha_evento
+        and fecha_evento >= timezone.localdate()
+        and hora_entrega
+        and fecha_entrega_menor_a_48_horas(fecha_evento, hora_entrega)
+        and request.POST.get('confirmar_poca_anticipacion') != 'si'
+    ):
+        messages.error(
+            request,
+            'La entrega es con menos de 48 horas de anticipación. Confirma que puedes preparar el pedido.',
+        )
+        errores = True
+    if len(direccion) > Cotizacion.MAX_DIRECCION:
+        messages.error(
+            request,
+            f'La dirección no puede superar los {Cotizacion.MAX_DIRECCION} caracteres.',
+        )
+        errores = True
+    if len(observaciones) > Cotizacion.MAX_OBSERVACIONES:
+        messages.error(
+            request,
+            f'Las observaciones logísticas no pueden superar los {Cotizacion.MAX_OBSERVACIONES} caracteres.',
+        )
         errores = True
     if not motivo or len(motivo) > 500:
         messages.error(request, 'Ingresa un motivo de hasta 500 caracteres para la modificación.')
@@ -525,6 +700,10 @@ def modificar_pedido_evento(request, evento_id):
             messages.error(request, 'La cantidad de cada producto debe ser mayor a cero.')
             errores = True
             continue
+        if cantidad > Detalle.MAX_CANTIDAD_PRODUCTO:
+            messages.error(request, 'La cantidad máxima por producto es 99.')
+            errores = True
+            continue
         producto = productos_disponibles.get(producto_id)
         if producto is None:
             messages.error(request, 'Uno de los productos ya no está disponible.')
@@ -534,7 +713,12 @@ def modificar_pedido_evento(request, evento_id):
         precio = precios_historicos.get(producto.id, producto.precio_unitario)
         existente = cantidades_por_producto.get(producto.id)
         if existente:
-            existente['cantidad'] += cantidad
+            nueva_cantidad = existente['cantidad'] + cantidad
+            if nueva_cantidad > Detalle.MAX_CANTIDAD_PRODUCTO:
+                messages.error(request, 'La cantidad máxima por producto es 99.')
+                errores = True
+                continue
+            existente['cantidad'] = nueva_cantidad
         else:
             cantidades_por_producto[producto.id] = {
                 'producto': producto,

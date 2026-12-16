@@ -407,6 +407,11 @@ input:focus, select:focus { outline: 2px solid var(--primary-soft); border-color
     width: 100%;
 }
 
+.catalogo-form-group textarea {
+    max-width: 100%;
+    resize: vertical;
+}
+
 .field-error {
     color: var(--danger-text);
     font-size: 13px;

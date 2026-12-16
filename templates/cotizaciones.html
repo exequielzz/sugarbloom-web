@@ -164,39 +164,68 @@
       <div class="form-grid">
         <div>
           <label>Nombre del Cliente *</label>
-          <input type="text" name="nombre" id="cli-nombre" placeholder="Ej: Minera Taltal SpA" required>
+          <input type="text" name="nombre" id="cli-nombre" maxlength="100" value="{{ form_data.nombre }}" placeholder="Ej: Minera Taltal SpA" required aria-invalid="{% if field_errors.nombre %}true{% else %}false{% endif %}" {% if field_errors.nombre %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+          {% if field_errors.nombre %}
+            <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.nombre }}</div>
+          {% endif %}
         </div>
         <div>
-          <label>Correo o WhatsApp *</label>
-          <input type="text" name="contacto" placeholder="+56 9 8765 4321" required>
+          <label for="cli-telefono">WhatsApp</label>
+          <input type="text" name="telefono" id="cli-telefono" maxlength="20" value="{{ form_data.telefono }}" placeholder="+56 9 8765 4321" aria-invalid="{% if field_errors.telefono or field_errors.contacto %}true{% else %}false{% endif %}" {% if field_errors.telefono or field_errors.contacto %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+          {% if field_errors.telefono %}
+            <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.telefono }}</div>
+          {% endif %}
+        </div>
+        <div>
+          <label for="cli-correo">Correo electrónico (opcional)</label>
+          <input type="email" name="correo" id="cli-correo" maxlength="100" value="{{ form_data.correo }}" placeholder="cliente@ejemplo.cl" aria-invalid="{% if field_errors.correo or field_errors.contacto %}true{% else %}false{% endif %}" {% if field_errors.correo or field_errors.contacto %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+          {% if field_errors.correo %}
+            <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.correo }}</div>
+          {% endif %}
+          {% if field_errors.contacto %}
+            <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.contacto }}</div>
+          {% endif %}
         </div>
         <div>
           <label>Tipo de Cliente (Regla IVA)</label>
           <select name="tipo_cliente" id="tipo-cliente" onchange="recalcularTotal('form-cotizacion')">
-            <option value="PARTICULAR">Particular (Valor Neto / Exento)</option>
-            <option value="EMPRESA">Empresa (+19% IVA desglosado)</option>
+            <option value="PARTICULAR" {% if not form_data or form_data.tipo_cliente == 'PARTICULAR' %}selected{% endif %}>Particular (Valor Neto / Exento)</option>
+            <option value="EMPRESA" {% if form_data.tipo_cliente == 'EMPRESA' %}selected{% endif %}>Empresa (+19% IVA desglosado)</option>
           </select>
         </div>
         <div style="display:flex; gap:10px;">
           <div style="flex:1;">
             <label>Fecha de entrega *</label>
-            <input type="date" name="fecha_evento" id="cli-fecha" required>
+            <input type="date" name="fecha_evento" id="cli-fecha" value="{{ form_data.fecha_evento }}" min="{{ fecha_minima|date:'Y-m-d' }}" required>
           </div>
           <div style="flex:1;">
             <label>Hora Entrega</label>
-            <input type="time" name="hora_entrega" value="17:30">
+            <input type="time" name="hora_entrega" id="cli-hora" value="{{ form_data.hora_entrega|default:'17:30' }}">
           </div>
         </div>
       </div>
+      <div data-role="delivery-warning" class="alert alert-warning">
+        Esta entrega tiene menos de 48 horas de anticipación. Confirma la disponibilidad antes de continuar.
+      </div>
+      <label data-role="delivery-confirmation" class="confirmation-check">
+        <input type="checkbox" name="confirmar_poca_anticipacion" value="si">
+        Confirmo que puedo preparar el pedido con esta anticipación.
+      </label>
 
       <div style="margin-bottom:14px;">
         <label>Dirección de Entrega *</label>
-        <input type="text" name="direccion" placeholder="Calle Prat 450, Taltal" required>
+        <input type="text" name="direccion" maxlength="150" value="{{ form_data.direccion }}" placeholder="Calle Prat 450, Taltal" required aria-invalid="{% if field_errors.direccion %}true{% else %}false{% endif %}" {% if field_errors.direccion %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+        {% if field_errors.direccion %}
+          <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.direccion }}</div>
+        {% endif %}
       </div>
 
       <div style="margin-bottom:16px;">
         <label>Observaciones Logísticas</label>
-        <input type="text" name="observaciones" placeholder="Ej: Montaje salón principal">
+        <input type="text" name="observaciones" maxlength="300" value="{{ form_data.observaciones }}" placeholder="Ej: Montaje salón principal" aria-invalid="{% if field_errors.observaciones %}true{% else %}false{% endif %}" {% if field_errors.observaciones %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+        {% if field_errors.observaciones %}
+          <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.observaciones }}</div>
+        {% endif %}
       </div>
 
       <!-- Constructor dinámico con botón + Agregar -->
@@ -216,12 +245,12 @@
           <div style="display:flex; align-items:end; gap:10px; flex-wrap:wrap;">
             <div style="flex:0.7;">
               <label for="input-cantidad">Cantidad *</label>
-              <input type="number" id="input-cantidad" data-role="input-cantidad" value="0" min="1" style="width:100%;" placeholder="Cant." disabled>
+              <input type="number" id="input-cantidad" data-role="input-cantidad" value="0" min="1" max="99" style="width:100%;" placeholder="Cant." disabled>
             </div>
             <button type="button" class="btn btn-primary" onclick="agregarFilaProducto('form-cotizacion')">+ Agregar</button>
             <button type="button" class="btn btn-secondary" onclick="cancelarSeleccionProducto('form-cotizacion')">Cancelar selección</button>
           </div>
-          <div data-role="selection-error" class="field-error" hidden>Ingresa una cantidad mayor a cero.</div>
+          <div data-role="selection-error" class="field-error" hidden>La cantidad debe estar entre 1 y 99 por producto.</div>
         </div>
 
         <div data-role="items-error" class="alert alert-error" hidden>Agrega al menos un producto válido a la cotización.</div>
@@ -267,36 +296,65 @@
       <div class="form-grid">
         <div>
           <label for="editar-nombre">Nombre del Cliente *</label>
-          <input type="text" name="nombre" id="editar-nombre" value="{{ cotizacion_edicion.cliente.nombre }}" required>
+          <input type="text" name="nombre" id="editar-nombre" maxlength="100" value="{% if form_data %}{{ form_data.nombre }}{% else %}{{ cotizacion_edicion.cliente.nombre }}{% endif %}" required aria-invalid="{% if field_errors.nombre %}true{% else %}false{% endif %}" {% if field_errors.nombre %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+          {% if field_errors.nombre %}
+            <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.nombre }}</div>
+          {% endif %}
         </div>
         <div>
-          <label for="editar-contacto">Correo o WhatsApp *</label>
-          <input type="text" name="contacto" id="editar-contacto" value="{{ cotizacion_edicion.cliente.correo|default:cotizacion_edicion.cliente.telefono }}" required>
+          <label for="editar-telefono">WhatsApp</label>
+          <input type="text" name="telefono" id="editar-telefono" maxlength="20" value="{% if form_data %}{{ form_data.telefono }}{% else %}{{ cotizacion_edicion.cliente.telefono }}{% endif %}" placeholder="+56 9 8765 4321" aria-invalid="{% if field_errors.telefono or field_errors.contacto %}true{% else %}false{% endif %}" {% if field_errors.telefono or field_errors.contacto %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+          {% if field_errors.telefono %}
+            <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.telefono }}</div>
+          {% endif %}
+        </div>
+        <div>
+          <label for="editar-correo">Correo electrónico (opcional)</label>
+          <input type="email" name="correo" id="editar-correo" maxlength="100" value="{% if form_data %}{{ form_data.correo }}{% else %}{{ cotizacion_edicion.cliente.correo }}{% endif %}" placeholder="cliente@ejemplo.cl" aria-invalid="{% if field_errors.correo or field_errors.contacto %}true{% else %}false{% endif %}" {% if field_errors.correo or field_errors.contacto %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+          {% if field_errors.correo %}
+            <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.correo }}</div>
+          {% endif %}
+          {% if field_errors.contacto %}
+            <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.contacto }}</div>
+          {% endif %}
         </div>
         <div>
           <label for="editar-fecha">Fecha de entrega *</label>
-          <input type="date" name="fecha_evento" id="editar-fecha" value="{{ cotizacion_edicion.fecha_evento|date:'Y-m-d' }}" required>
+          <input type="date" name="fecha_evento" id="editar-fecha" value="{% if form_data %}{{ form_data.fecha_evento }}{% else %}{{ cotizacion_edicion.fecha_evento|date:'Y-m-d' }}{% endif %}" min="{{ fecha_minima|date:'Y-m-d' }}" required>
         </div>
         <div>
           <label for="editar-hora">Hora Entrega</label>
-          <input type="time" name="hora_entrega" id="editar-hora" value="{{ cotizacion_edicion.hora_entrega|time:'H:i'|default:'17:30' }}">
+          <input type="time" name="hora_entrega" id="editar-hora" value="{% if form_data %}{{ form_data.hora_entrega }}{% else %}{{ cotizacion_edicion.hora_entrega|time:'H:i'|default:'17:30' }}{% endif %}">
         </div>
         <div>
           <label for="editar-tipo-cliente">Tipo de Cliente (Regla IVA)</label>
           <select name="tipo_cliente" id="editar-tipo-cliente" onchange="recalcularTotal('form-editar-cotizacion')">
-            <option value="PARTICULAR" {% if cotizacion_edicion.cliente.tipo_cliente == 'PARTICULAR' %}selected{% endif %}>Particular (Valor Neto / Exento)</option>
-            <option value="EMPRESA" {% if cotizacion_edicion.cliente.tipo_cliente == 'EMPRESA' %}selected{% endif %}>Empresa (+19% IVA desglosado)</option>
+            <option value="PARTICULAR" {% if form_data %}{% if form_data.tipo_cliente == 'PARTICULAR' %}selected{% endif %}{% elif cotizacion_edicion.cliente.tipo_cliente == 'PARTICULAR' %}selected{% endif %}>Particular (Valor Neto / Exento)</option>
+            <option value="EMPRESA" {% if form_data %}{% if form_data.tipo_cliente == 'EMPRESA' %}selected{% endif %}{% elif cotizacion_edicion.cliente.tipo_cliente == 'EMPRESA' %}selected{% endif %}>Empresa (+19% IVA desglosado)</option>
           </select>
         </div>
       </div>
+      <div data-role="delivery-warning" class="alert alert-warning">
+        Esta entrega tiene menos de 48 horas de anticipación. Confirma la disponibilidad antes de continuar.
+      </div>
+      <label data-role="delivery-confirmation" class="confirmation-check">
+        <input type="checkbox" name="confirmar_poca_anticipacion" value="si">
+        Confirmo que puedo preparar el pedido con esta anticipación.
+      </label>
 
       <div style="margin:14px 0;">
         <label for="editar-direccion">Dirección de Entrega *</label>
-        <input type="text" name="direccion" id="editar-direccion" value="{{ cotizacion_edicion.direccion_entrega }}" required>
+        <input type="text" name="direccion" id="editar-direccion" maxlength="150" value="{% if form_data %}{{ form_data.direccion }}{% else %}{{ cotizacion_edicion.direccion_entrega }}{% endif %}" required aria-invalid="{% if field_errors.direccion %}true{% else %}false{% endif %}" {% if field_errors.direccion %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+        {% if field_errors.direccion %}
+          <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.direccion }}</div>
+        {% endif %}
       </div>
       <div style="margin-bottom:16px;">
         <label for="editar-observaciones">Observaciones Logísticas</label>
-        <input type="text" name="observaciones" id="editar-observaciones" value="{{ cotizacion_edicion.observaciones }}">
+        <input type="text" name="observaciones" id="editar-observaciones" maxlength="300" value="{% if form_data %}{{ form_data.observaciones }}{% else %}{{ cotizacion_edicion.observaciones }}{% endif %}" aria-invalid="{% if field_errors.observaciones %}true{% else %}false{% endif %}" {% if field_errors.observaciones %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+        {% if field_errors.observaciones %}
+          <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.observaciones }}</div>
+        {% endif %}
       </div>
 
       <div style="background:#FAF5F7; padding:14px; border-radius:12px; margin:16px 0;">
@@ -315,12 +373,12 @@
           <div style="display:flex; align-items:end; gap:10px; flex-wrap:wrap;">
             <div style="flex:0.7;">
               <label for="editar-cantidad">Cantidad *</label>
-              <input type="number" id="editar-cantidad" data-role="input-cantidad" value="0" min="1" style="width:100%;" placeholder="Cant." disabled>
+              <input type="number" id="editar-cantidad" data-role="input-cantidad" value="0" min="1" max="99" style="width:100%;" placeholder="Cant." disabled>
             </div>
             <button type="button" class="btn btn-primary" onclick="agregarFilaProducto('form-editar-cotizacion')">+ Agregar</button>
             <button type="button" class="btn btn-secondary" onclick="cancelarSeleccionProducto('form-editar-cotizacion')">Cancelar selección</button>
           </div>
-          <div data-role="selection-error" class="field-error" hidden>Ingresa una cantidad mayor a cero.</div>
+          <div data-role="selection-error" class="field-error" hidden>La cantidad debe estar entre 1 y 99 por producto.</div>
         </div>
 
         <div data-role="items-error" class="alert alert-error" hidden>Agrega al menos un producto válido a la cotización.</div>
@@ -331,7 +389,7 @@
               <div class="item-row-controls">
                 <label class="item-row-quantity">
                   Cantidad
-                  <input type="number" name="cantidad[]" data-role="item-quantity" value="{{ detalle.cantidad_raciones }}" min="1" step="1" required aria-label="Cantidad de {{ detalle.menu.nombre_producto }}">
+                  <input type="number" name="cantidad[]" data-role="item-quantity" value="{{ detalle.cantidad_raciones }}" min="1" max="99" step="1" required aria-label="Cantidad de {{ detalle.menu.nombre_producto }}">
                 </label>
                 <strong data-role="item-subtotal">{{ detalle.subtotal|clp }}</strong>
                 <input type="hidden" name="menu_id[]" value="{{ detalle.menu_id }}">
@@ -375,6 +433,10 @@ function cerrarModal() { modal.classList.remove('open'); }
 if (new URLSearchParams(window.location.search).get('abrir') === '1') {
   abrirModal();
 }
+{% if abrir_modal_creacion %}
+abrirModal();
+document.querySelector('#form-cotizacion [aria-invalid="true"]').focus();
+{% endif %}
 
 function agregarFilaProducto(formId) {
   const form = document.getElementById(formId);
@@ -382,7 +444,7 @@ function agregarFilaProducto(formId) {
   const opt = sel.options[sel.selectedIndex];
   const cant = parseInt(form.querySelector('[data-role="input-cantidad"]').value) || 0;
   const error = form.querySelector('[data-role="selection-error"]');
-  if (!opt || !opt.value || cant <= 0) {
+  if (!opt || !opt.value || cant <= 0 || cant > 99) {
     error.hidden = false;
     return;
   }
@@ -396,7 +458,12 @@ function agregarFilaProducto(formId) {
 
   if (fila) {
     const cantidad = fila.querySelector('[data-role="item-quantity"]');
-    cantidad.value = String((parseInt(cantidad.value, 10) || 0) + cant);
+    const nuevaCantidad = (parseInt(cantidad.value, 10) || 0) + cant;
+    if (nuevaCantidad > 99) {
+      error.hidden = false;
+      return;
+    }
+    cantidad.value = String(nuevaCantidad);
     actualizarFilaProducto(fila);
   } else {
     fila = crearFilaProducto(id, nombre, precio, cant);
@@ -434,6 +501,7 @@ function crearFilaProducto(id, nombre, precio, cantidad) {
   inputCantidad.name = 'cantidad[]';
   inputCantidad.dataset.role = 'item-quantity';
   inputCantidad.min = '1';
+  inputCantidad.max = '99';
   inputCantidad.step = '1';
   inputCantidad.required = true;
   inputCantidad.value = cantidad;
@@ -491,6 +559,7 @@ function cancelarSeleccionProducto(formId) {
 function prepararFormularioCotizacion(formId) {
   const form = document.getElementById(formId);
   const lista = form.querySelector('[data-role="lista-items"]');
+  prepararAvisoAnticipacion(form);
   lista.addEventListener('input', function(event) {
     if (event.target.matches('[data-role="item-quantity"]')) {
       actualizarFilaProducto(event.target.closest('.item-row'));
@@ -507,6 +576,52 @@ function prepararFormularioCotizacion(formId) {
       form.querySelector('[data-role="items-error"]').hidden = false;
     }
   });
+}
+
+function prepararAvisoAnticipacion(form) {
+  const fechaInput = form.querySelector('[name="fecha_evento"]');
+  const horaInput = form.querySelector('[name="hora_entrega"]');
+  const aviso = form.querySelector('[data-role="delivery-warning"]');
+  const confirmacion = form.querySelector('[data-role="delivery-confirmation"]');
+  const checkbox = confirmacion.querySelector('input');
+
+  function actualizarAviso() {
+    if (!fechaInput.value) {
+      aviso.hidden = true;
+      confirmacion.hidden = true;
+      checkbox.required = false;
+      return;
+    }
+
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const fechaSeleccionada = new Date(`${fechaInput.value}T00:00`);
+    if (fechaSeleccionada < hoy) {
+      aviso.hidden = true;
+      confirmacion.hidden = true;
+      checkbox.required = false;
+      return;
+    }
+
+    const hora = horaInput.value || '15:00';
+    const entrega = new Date(`${fechaInput.value}T${hora}`);
+    const menosDe48Horas = entrega.getTime() - Date.now() < 48 * 60 * 60 * 1000;
+    aviso.hidden = !menosDe48Horas;
+    confirmacion.hidden = !menosDe48Horas;
+    checkbox.required = menosDe48Horas;
+  }
+
+  [fechaInput, horaInput].forEach(input => {
+    input.addEventListener('input', function() {
+      checkbox.checked = false;
+      actualizarAviso();
+    });
+    input.addEventListener('change', function() {
+      checkbox.checked = false;
+      actualizarAviso();
+    });
+  });
+  actualizarAviso();
 }
 
 function recalcularTotal(formId) {
@@ -529,6 +644,9 @@ prepararFormularioCotizacion('form-cotizacion');
 prepararFormularioCotizacion('form-editar-cotizacion');
 recalcularTotal('form-editar-cotizacion');
 document.getElementById('modal-editar-cotizacion').classList.add('open');
+{% if field_errors %}
+document.querySelector('#form-editar-cotizacion [aria-invalid="true"]').focus();
+{% endif %}
 {% endif %}
 
 function copiarWhatsApp() {

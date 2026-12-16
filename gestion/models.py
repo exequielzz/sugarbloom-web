@@ -7,13 +7,16 @@ from django.core.exceptions import ValidationError
 
 
 class Cliente(models.Model):
+    MAX_NOMBRE = 100
+    MAX_TELEFONO = 20
+    MAX_CORREO = 100
     TIPO_CHOICES = [
         ('PARTICULAR', 'Particular (Exento / Neto)'),
         ('EMPRESA', 'Empresa (+19% IVA desglosado)'),
     ]
-    nombre = models.CharField(max_length=100)
-    telefono = models.CharField(max_length=20, blank=True)
-    correo = models.EmailField(max_length=100, blank=True)
+    nombre = models.CharField(max_length=MAX_NOMBRE)
+    telefono = models.CharField(max_length=MAX_TELEFONO, blank=True)
+    correo = models.EmailField(max_length=MAX_CORREO, blank=True)
     tipo_cliente = models.CharField(max_length=20, choices=TIPO_CHOICES, default='PARTICULAR')
 
     def __str__(self):
@@ -21,6 +24,8 @@ class Cliente(models.Model):
 
 
 class Menu(models.Model):
+    MAX_PRECIO_UNITARIO = 1_000_000
+
     nombre_producto = models.CharField(max_length=100)
     categoria = models.CharField(max_length=50, default='Banquetería', blank=True)
     descripcion = models.TextField(blank=True)
@@ -32,6 +37,8 @@ class Menu(models.Model):
 
 
 class Cotizacion(models.Model):
+    MAX_DIRECCION = 150
+    MAX_OBSERVACIONES = 300
     ESTADO_CHOICES = [
         ('PENDIENTE', 'Pendiente'),
         ('APROBADA', 'Aprobada y Agendada'),
@@ -47,8 +54,8 @@ class Cotizacion(models.Model):
     estado_cotizacion = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='PENDIENTE')
     fecha_evento = models.DateField(null=True, blank=True)
     hora_entrega = models.TimeField(null=True, blank=True)
-    direccion_entrega = models.CharField(max_length=200, blank=True)
-    observaciones = models.TextField(blank=True)
+    direccion_entrega = models.CharField(max_length=MAX_DIRECCION, blank=True)
+    observaciones = models.TextField(blank=True, max_length=MAX_OBSERVACIONES)
     motivo_cierre = models.CharField(max_length=500, blank=True)
     resolucion_abonos = models.TextField(blank=True)
     fecha_cierre = models.DateTimeField(null=True, blank=True)
@@ -72,23 +79,33 @@ class Cotizacion(models.Model):
 
 
 class Detalle(models.Model):
+    MAX_CANTIDAD_PRODUCTO = 99
+
     cotizacion = models.ForeignKey(Cotizacion, on_delete=models.CASCADE, related_name='detalles')
     menu = models.ForeignKey(Menu, on_delete=models.PROTECT)
     cantidad_raciones = models.PositiveIntegerField()
     # Congela el precio del menú al momento de cotizar (cumple PI-02)
     precio_unitario_aplicado = models.PositiveIntegerField()
     subtotal = models.PositiveIntegerField()
+    atributos_seleccionados = models.JSONField(default=list, blank=True)
+    nombre_producto_aplicado = models.CharField(max_length=100, blank=True, default='')
 
     def save(self, *args, **kwargs):
         if self.cantidad_raciones <= 0:
             raise ValidationError("La cantidad debe ser mayor a cero.")
+        if self.cantidad_raciones > self.MAX_CANTIDAD_PRODUCTO:
+            raise ValidationError("La cantidad máxima por producto es 99.")
         if not self.precio_unitario_aplicado:
             self.precio_unitario_aplicado = self.menu.precio_unitario
+        if not self.nombre_producto_aplicado:
+            self.nombre_producto_aplicado = self.menu.nombre_producto
         self.subtotal = self.cantidad_raciones * self.precio_unitario_aplicado
         super().save(*args, **kwargs)
 
 
 class Evento(models.Model):
+    MAX_DIRECCION = Cotizacion.MAX_DIRECCION
+    MAX_OBSERVACIONES = Cotizacion.MAX_OBSERVACIONES
     ESTADO_CHOICES = [
         ('AGENDADO', 'Agendado'),
         ('CANCELADO', 'Cancelado'),
@@ -96,8 +113,8 @@ class Evento(models.Model):
     cotizacion = models.OneToOneField(Cotizacion, on_delete=models.PROTECT, related_name='evento')
     fecha_evento = models.DateField()
     hora_entrega = models.TimeField()
-    direccion_entrega = models.CharField(max_length=200)
-    observaciones = models.TextField(blank=True)
+    direccion_entrega = models.CharField(max_length=MAX_DIRECCION)
+    observaciones = models.TextField(blank=True, max_length=MAX_OBSERVACIONES)
     estado_evento = models.CharField(
         max_length=30,
         choices=ESTADO_CHOICES,

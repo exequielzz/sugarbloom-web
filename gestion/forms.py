@@ -5,6 +5,12 @@ from .models import Menu
 
 
 class MenuForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        precio_maximo = Menu.MAX_PRECIO_UNITARIO
+        if self.instance.pk:
+            precio_maximo = max(precio_maximo, self.instance.precio_unitario)
+        self.fields["precio_unitario"].widget.attrs["max"] = precio_maximo
 
     class Meta:
         model = Menu
@@ -32,9 +38,14 @@ class MenuForm(forms.ModelForm):
             "descripcion": forms.Textarea(attrs={
                 "rows": 3,
                 "placeholder": "Descripción del producto o servicio",
+                "style": (
+                    "width: 100%; max-width: 100%; box-sizing: border-box; "
+                    "resize: vertical;"
+                ),
             }),
             "precio_unitario": forms.NumberInput(attrs={
                 "min": 1,
+                "max": Menu.MAX_PRECIO_UNITARIO,
                 "step": 1,
                 "placeholder": "Ej. 15000",
             }),
@@ -63,6 +74,13 @@ class MenuForm(forms.ModelForm):
         if precio <= 0:
             raise ValidationError(
                 "El precio debe ser mayor a cero."
+            )
+        if (
+            precio > Menu.MAX_PRECIO_UNITARIO
+            and precio != self.instance.precio_unitario
+        ):
+            raise ValidationError(
+                "El precio no puede superar $1.000.000 CLP."
             )
 
         return precio
