@@ -19,6 +19,7 @@
         <th>Cliente</th>
         <th>Tipo</th>
         <th>Emisión</th>
+        <th>Fecha de entrega</th>
         <th>Total</th>
         <th>Estado</th>
         <th>Acción</th>
@@ -31,6 +32,15 @@
         <td>{{ c.cliente.nombre }}</td>
         <td>{{ c.cliente.get_tipo_cliente_display }}</td>
         <td>{{ c.fecha_emision }}</td>
+        <td>
+          {% if c.evento %}
+            {{ c.evento.fecha_evento }}
+          {% elif c.fecha_evento %}
+            {{ c.fecha_evento }}
+          {% else %}
+            —
+          {% endif %}
+        </td>
         <td><strong>{{ c.monto_total|clp }}</strong></td>
         <td>
           <span class="pill {% if c.estado_cotizacion == 'APROBADA' %}pill-ok{% else %}pill-amber{% endif %}">
@@ -38,15 +48,21 @@
           </span>
         </td>
         <td>
-          {% if c.evento %}
+          {% if c.estado_cotizacion == 'PENDIENTE' %}
+            {% if puede_editar %}
+              <a href="{% url 'editar_cotizacion' c.id %}" class="btn btn-secondary" style="padding:5px 10px; font-size:12px;">Editar</a>
+            {% else %}
+              <span style="color:var(--muted); font-size:12px;">En espera</span>
+            {% endif %}
+          {% elif c.evento %}
             <a href="{% url 'detalle_evento' c.evento.id %}" class="btn btn-secondary" style="padding:5px 10px; font-size:12px;">Ver en Agenda</a>
           {% else %}
-            <span style="color:var(--muted); font-size:12px;">En espera</span>
+            —
           {% endif %}
         </td>
       </tr>
       {% empty %}
-      <tr><td colspan="7" style="text-align:center; color:var(--muted); padding:24px;">No hay cotizaciones registradas aún.</td></tr>
+      <tr><td colspan="8" style="text-align:center; color:var(--muted); padding:24px;">No hay cotizaciones registradas aún.</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -73,7 +89,7 @@
         </div>
         <div>
           <label>Tipo de Cliente (Regla IVA)</label>
-          <select name="tipo_cliente" id="tipo-cliente" onchange="recalcularTotal()">
+          <select name="tipo_cliente" id="tipo-cliente" onchange="recalcularTotal('form-cotizacion')">
             <option value="PARTICULAR">Particular (Valor Neto / Exento)</option>
             <option value="EMPRESA">Empresa (+19% IVA desglosado)</option>
           </select>
@@ -103,36 +119,44 @@
       <!-- Constructor dinámico con botón + Agregar -->
       <div style="background:#FAF5F7; padding:14px; border-radius:12px; margin-bottom:16px;">
         <label>Agregar Productos del Menú *</label>
-        <div style="display:flex; gap:10px; margin-bottom:12px;">
-          <select id="select-producto" style="flex:2;">
+        <div style="margin-bottom:12px;">
+          <select id="select-producto" data-role="select-producto" onchange="mostrarControlesProducto('form-cotizacion')" style="width:100%;">
+            <option value="" selected>— Selecciona un producto —</option>
             {% for p in productos %}
               <option value="{{ p.id }}" data-nombre="{{ p.nombre_producto }}" data-precio="{{ p.precio_unitario }}">
                 {{ p.nombre_producto }} — {{ p.precio_unitario|clp }} c/u
               </option>
             {% endfor %}
           </select>
-          <div style="flex:0.7;">
-            <label for="input-cantidad">Cantidad *</label>
-            <input type="number" id="input-cantidad" value="0" min="1" style="width:100%;" placeholder="Cant.">
+        </div>
+        <div data-role="product-controls" hidden style="margin-bottom:12px;">
+          <div style="display:flex; align-items:end; gap:10px; flex-wrap:wrap;">
+            <div style="flex:0.7;">
+              <label for="input-cantidad">Cantidad *</label>
+              <input type="number" id="input-cantidad" data-role="input-cantidad" value="0" min="1" style="width:100%;" placeholder="Cant." disabled>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="agregarFilaProducto('form-cotizacion')">+ Agregar</button>
+            <button type="button" class="btn btn-secondary" onclick="cancelarSeleccionProducto('form-cotizacion')">Cancelar selección</button>
           </div>
-          <button type="button" class="btn btn-primary" onclick="agregarFilaProducto()">+ Agregar</button>
+          <div data-role="selection-error" class="field-error" hidden>Ingresa una cantidad mayor a cero.</div>
         </div>
 
-        <div id="lista-items-agregados"></div>
+        <div data-role="items-error" class="alert alert-error" hidden>Agrega al menos un producto válido a la cotización.</div>
+        <div id="lista-items-agregados" data-role="lista-items"></div>
       </div>
 
       <div style="background:var(--surface); border:1px solid var(--border); padding:16px; border-radius:12px; display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
         <div>
           <div style="font-size:13px; color:var(--muted);">
-            Subtotal: <strong id="ui-sub" style="color:var(--text);">$0</strong> · IVA (19%): <strong id="ui-iva" style="color:var(--text);">$0</strong>
+            Subtotal: <strong id="ui-sub" data-role="ui-sub" style="color:var(--text);">$0</strong> · IVA (19%): <strong id="ui-iva" data-role="ui-iva" style="color:var(--text);">$0</strong>
           </div>
           <div style="font-size:13px; color:var(--mint-text); font-weight:700; margin-top:4px;">
-            Abono sugerido (50%): <span id="ui-abono">$0</span>
+            Abono sugerido (50%): <span id="ui-abono" data-role="ui-abono">$0</span>
           </div>
         </div>
         <div style="text-align:right;">
           <small style="color:var(--muted); font-weight:700;">TOTAL COTIZACIÓN</small>
-          <div style="font-size:26px; font-weight:800; color:var(--primary);" id="ui-total">$0</div>
+          <div style="font-size:26px; font-weight:800; color:var(--primary);" id="ui-total" data-role="ui-total">$0</div>
         </div>
       </div>
 
@@ -147,6 +171,116 @@
   </div>
 </div>
 
+{% if cotizacion_edicion %}
+<div class="modal-backdrop" id="modal-editar-cotizacion">
+  <div class="modal-box">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h2 style="margin:0; color:var(--primary);">Editar Cotización {{ cotizacion_edicion.codigo }}</h2>
+      <a href="{% url 'cotizaciones' %}" class="btn btn-secondary" style="padding:6px 12px;">✕</a>
+    </div>
+
+    <form method="post" action="{% url 'editar_cotizacion' cotizacion_edicion.id %}" id="form-editar-cotizacion">
+      {% csrf_token %}
+      <div class="form-grid">
+        <div>
+          <label for="editar-nombre">Nombre del Cliente *</label>
+          <input type="text" name="nombre" id="editar-nombre" value="{{ cotizacion_edicion.cliente.nombre }}" required>
+        </div>
+        <div>
+          <label for="editar-contacto">Correo o WhatsApp *</label>
+          <input type="text" name="contacto" id="editar-contacto" value="{{ cotizacion_edicion.cliente.correo|default:cotizacion_edicion.cliente.telefono }}" required>
+        </div>
+        <div>
+          <label for="editar-fecha">Fecha de entrega *</label>
+          <input type="date" name="fecha_evento" id="editar-fecha" value="{{ cotizacion_edicion.fecha_evento|date:'Y-m-d' }}" required>
+        </div>
+        <div>
+          <label for="editar-hora">Hora Entrega</label>
+          <input type="time" name="hora_entrega" id="editar-hora" value="{{ cotizacion_edicion.hora_entrega|time:'H:i'|default:'17:30' }}">
+        </div>
+        <div>
+          <label for="editar-tipo-cliente">Tipo de Cliente (Regla IVA)</label>
+          <select name="tipo_cliente" id="editar-tipo-cliente" onchange="recalcularTotal('form-editar-cotizacion')">
+            <option value="PARTICULAR" {% if cotizacion_edicion.cliente.tipo_cliente == 'PARTICULAR' %}selected{% endif %}>Particular (Valor Neto / Exento)</option>
+            <option value="EMPRESA" {% if cotizacion_edicion.cliente.tipo_cliente == 'EMPRESA' %}selected{% endif %}>Empresa (+19% IVA desglosado)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin:14px 0;">
+        <label for="editar-direccion">Dirección de Entrega *</label>
+        <input type="text" name="direccion" id="editar-direccion" value="{{ cotizacion_edicion.direccion_entrega }}" required>
+      </div>
+      <div style="margin-bottom:16px;">
+        <label for="editar-observaciones">Observaciones Logísticas</label>
+        <input type="text" name="observaciones" id="editar-observaciones" value="{{ cotizacion_edicion.observaciones }}">
+      </div>
+
+      <div style="background:#FAF5F7; padding:14px; border-radius:12px; margin:16px 0;">
+        <label>Productos de la cotización *</label>
+        <div style="margin-bottom:12px;">
+          <select data-role="select-producto" onchange="mostrarControlesProducto('form-editar-cotizacion')" style="width:100%;">
+            <option value="" selected>— Selecciona un producto —</option>
+            {% for p in productos %}
+              <option value="{{ p.id }}" data-nombre="{{ p.nombre_producto }}" data-precio="{{ p.precio_unitario }}">
+                {{ p.nombre_producto }} — {{ p.precio_unitario|clp }} c/u
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div data-role="product-controls" hidden style="margin-bottom:12px;">
+          <div style="display:flex; align-items:end; gap:10px; flex-wrap:wrap;">
+            <div style="flex:0.7;">
+              <label for="editar-cantidad">Cantidad *</label>
+              <input type="number" id="editar-cantidad" data-role="input-cantidad" value="0" min="1" style="width:100%;" placeholder="Cant." disabled>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="agregarFilaProducto('form-editar-cotizacion')">+ Agregar</button>
+            <button type="button" class="btn btn-secondary" onclick="cancelarSeleccionProducto('form-editar-cotizacion')">Cancelar selección</button>
+          </div>
+          <div data-role="selection-error" class="field-error" hidden>Ingresa una cantidad mayor a cero.</div>
+        </div>
+
+        <div data-role="items-error" class="alert alert-error" hidden>Agrega al menos un producto válido a la cotización.</div>
+        <div data-role="lista-items">
+          {% for detalle in cotizacion_edicion.detalles.all %}
+            <div class="item-row" data-subtotal="{{ detalle.subtotal }}" style="display:flex; justify-content:space-between; align-items:center; background:#fff; padding:8px 12px; border-radius:8px; margin-bottom:6px; border:1px solid #EAE4E7;">
+              <span><strong>{{ detalle.cantidad_raciones }}x</strong> {{ detalle.menu.nombre_producto }} <small style="color:#6B6670;">({{ detalle.precio_unitario_aplicado|clp }} c/u)</small></span>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <strong>{{ detalle.subtotal|clp }}</strong>
+                <input type="hidden" name="menu_id[]" value="{{ detalle.menu_id }}">
+                <input type="hidden" name="cantidad[]" value="{{ detalle.cantidad_raciones }}">
+                <button type="button" onclick="this.closest('.item-row').remove(); recalcularTotal('form-editar-cotizacion');" style="border:none; background:none; color:#C5221F; cursor:pointer; font-weight:700;">✕</button>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div style="background:var(--surface); border:1px solid var(--border); padding:16px; border-radius:12px; display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+        <div>
+          <div style="font-size:13px; color:var(--muted);">
+            Subtotal: <strong data-role="ui-sub" style="color:var(--text);">$0</strong> · IVA (19%): <strong data-role="ui-iva" style="color:var(--text);">$0</strong>
+          </div>
+          <div style="font-size:13px; color:var(--mint-text); font-weight:700; margin-top:4px;">
+            Abono sugerido (50%): <span data-role="ui-abono">$0</span>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <small style="color:var(--muted); font-weight:700;">TOTAL COTIZACIÓN</small>
+          <div data-role="ui-total" style="font-size:26px; font-weight:800; color:var(--primary);">$0</div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:10px;">
+        <a href="{% url 'cotizaciones' %}" class="btn btn-secondary">Cancelar</a>
+        <button type="submit" name="accion" value="pendiente" class="btn btn-amber">Guardar cambios</button>
+        <button type="submit" name="accion" value="aprobar" class="btn btn-primary">✓ Aprobar y Agendar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
 <script>
 const modal = document.getElementById('modal-cotizador');
 function abrirModal() { modal.classList.add('open'); }
@@ -156,14 +290,17 @@ if (new URLSearchParams(window.location.search).get('abrir') === '1') {
   abrirModal();
 }
 
-function agregarFilaProducto() {
-  const sel = document.getElementById('select-producto');
+function agregarFilaProducto(formId) {
+  const form = document.getElementById(formId);
+  const sel = form.querySelector('[data-role="select-producto"]');
   const opt = sel.options[sel.selectedIndex];
-  const cant = parseInt(document.getElementById('input-cantidad').value) || 0;
-  if (!opt || cant <= 0) {
-    alert('Ingresa una cantidad mayor a 0.');
+  const cant = parseInt(form.querySelector('[data-role="input-cantidad"]').value) || 0;
+  const error = form.querySelector('[data-role="selection-error"]');
+  if (!opt || !opt.value || cant <= 0) {
+    error.hidden = false;
     return;
   }
+  error.hidden = true;
   const id = opt.value;
   const nombre = opt.dataset.nombre;
   const precio = parseInt(opt.dataset.precio);
@@ -179,32 +316,62 @@ function agregarFilaProducto() {
       <strong>$${sub.toLocaleString('es-CL')}</strong>
       <input type="hidden" name="menu_id[]" value="${id}">
       <input type="hidden" name="cantidad[]" value="${cant}">
-      <button type="button" onclick="this.closest('.item-row').remove(); recalcularTotal();" style="border:none; background:none; color:#C5221F; cursor:pointer; font-weight:700;">✕</button>
+      <button type="button" onclick="this.closest('.item-row').remove(); recalcularTotal('${formId}');" style="border:none; background:none; color:#C5221F; cursor:pointer; font-weight:700;">✕</button>
     </div>
   `;
-  document.getElementById('lista-items-agregados').appendChild(fila);
-  recalcularTotal();
+  form.querySelector('[data-role="lista-items"]').appendChild(fila);
+  form.querySelector('[data-role="items-error"]').hidden = true;
+  cancelarSeleccionProducto(formId);
+  recalcularTotal(formId);
 }
 
-// Si el usuario envía sin presionar "+ Agregar", agrega automáticamente el ítem seleccionado
-document.getElementById('form-cotizacion').addEventListener('submit', function() {
-  if (document.querySelectorAll('.item-row').length === 0) {
-    agregarFilaProducto();
-  }
-});
+function mostrarControlesProducto(formId) {
+  const form = document.getElementById(formId);
+  const seleccionado = Boolean(form.querySelector('[data-role="select-producto"]').value);
+  form.querySelector('[data-role="product-controls"]').hidden = !seleccionado;
+  form.querySelector('[data-role="input-cantidad"]').disabled = !seleccionado;
+  form.querySelector('[data-role="selection-error"]').hidden = true;
+}
 
-function recalcularTotal() {
+function cancelarSeleccionProducto(formId) {
+  const form = document.getElementById(formId);
+  form.querySelector('[data-role="select-producto"]').value = '';
+  form.querySelector('[data-role="input-cantidad"]').value = '0';
+  form.querySelector('[data-role="input-cantidad"]').disabled = true;
+  form.querySelector('[data-role="product-controls"]').hidden = true;
+  form.querySelector('[data-role="selection-error"]').hidden = true;
+}
+
+function prepararFormularioCotizacion(formId) {
+  const form = document.getElementById(formId);
+  form.addEventListener('submit', function() {
+    if (form.querySelectorAll('.item-row').length === 0) {
+      form.querySelector('[data-role="items-error"]').hidden = false;
+    }
+  });
+}
+
+function recalcularTotal(formId) {
+  const form = document.getElementById(formId);
   let sub = 0;
-  document.querySelectorAll('.item-row').forEach(r => sub += parseInt(r.dataset.subtotal) || 0);
-  const esEmpresa = document.getElementById('tipo-cliente').value === 'EMPRESA';
+  form.querySelectorAll('.item-row').forEach(r => sub += parseInt(r.dataset.subtotal) || 0);
+  const esEmpresa = form.querySelector('[name="tipo_cliente"]').value === 'EMPRESA';
   const iva = esEmpresa ? Math.round(sub * 0.19) : 0;
   const total = sub + iva;
 
-  document.getElementById('ui-sub').innerText = '$' + sub.toLocaleString('es-CL');
-  document.getElementById('ui-iva').innerText = '$' + iva.toLocaleString('es-CL');
-  document.getElementById('ui-total').innerText = '$' + total.toLocaleString('es-CL');
-  document.getElementById('ui-abono').innerText = '$' + Math.round(total * 0.5).toLocaleString('es-CL');
+  form.querySelector('[data-role="ui-sub"]').innerText = '$' + sub.toLocaleString('es-CL');
+  form.querySelector('[data-role="ui-iva"]').innerText = '$' + iva.toLocaleString('es-CL');
+  form.querySelector('[data-role="ui-total"]').innerText = '$' + total.toLocaleString('es-CL');
+  form.querySelector('[data-role="ui-abono"]').innerText = '$' + Math.round(total * 0.5).toLocaleString('es-CL');
 }
+
+prepararFormularioCotizacion('form-cotizacion');
+
+{% if cotizacion_edicion %}
+prepararFormularioCotizacion('form-editar-cotizacion');
+recalcularTotal('form-editar-cotizacion');
+document.getElementById('modal-editar-cotizacion').classList.add('open');
+{% endif %}
 
 function copiarWhatsApp() {
   const cli = document.getElementById('cli-nombre').value || 'Cliente';

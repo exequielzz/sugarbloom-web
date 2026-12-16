@@ -44,6 +44,10 @@ class Cotizacion(models.Model):
     iva = models.PositiveIntegerField(default=0)
     monto_total = models.PositiveIntegerField(default=0)
     estado_cotizacion = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='PENDIENTE')
+    fecha_evento = models.DateField(null=True, blank=True)
+    hora_entrega = models.TimeField(null=True, blank=True)
+    direccion_entrega = models.CharField(max_length=200, blank=True)
+    observaciones = models.TextField(blank=True)
 
     def recalcular_totales(self):
         suma = sum(item.subtotal for item in self.detalles.all())

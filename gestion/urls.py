@@ -12,6 +12,7 @@ urlpatterns = [
 
     path('cotizaciones/', views_cotizador.vista_cotizaciones, name='cotizaciones'),
     path('cotizaciones/nueva/', views_cotizador.crear_cotizacion, name='crear_cotizacion'),
+    path('cotizaciones/<int:cotizacion_id>/editar/', views_cotizador.editar_cotizacion, name='editar_cotizacion'),
 
     path('catalogo/', views_catalogo.vista_catalogo, name='catalogo'),
     path('catalogo/nuevo/', views_catalogo.crear_producto, name='crear_producto'),

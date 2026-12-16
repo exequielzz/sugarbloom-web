@@ -2,7 +2,9 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from .models import Cliente, Menu, Cotizacion, Detalle, Evento
 
 
@@ -12,12 +14,23 @@ def es_admin(user):
 
 @login_required
 def vista_cotizaciones(request):
-    cotizaciones = Cotizacion.objects.select_related('cliente').order_by('-id')
+    return _render_vista_cotizaciones(request)
+
+
+def _render_vista_cotizaciones(request, cotizacion_edicion=None):
+    cotizaciones = Cotizacion.objects.select_related('cliente', 'evento').order_by('-id')
     productos = Menu.objects.filter(estado_producto=True)
+    if cotizacion_edicion:
+        productos = Menu.objects.filter(
+            Q(estado_producto=True)
+            | Q(pk__in=cotizacion_edicion.detalles.values('menu_id'))
+        ).distinct()
+
     return render(request, 'cotizaciones.html', {
         'cotizaciones': cotizaciones,
         'productos': productos,
         'puede_editar': es_admin(request.user),
+        'cotizacion_edicion': cotizacion_edicion,
     })
 
 
@@ -80,6 +93,10 @@ def crear_cotizacion(request):
         codigo=codigo,
         cliente=cliente,
         estado_cotizacion='PENDIENTE',
+        fecha_evento=fecha_evento,
+        hora_entrega=hora_entrega,
+        direccion_entrega=direccion,
+        observaciones=observaciones,
     )
 
     # Guardar detalles congelando precio histórico (PI-02)
@@ -110,6 +127,122 @@ def crear_cotizacion(request):
         return redirect('agenda')
 
     messages.success(request, f'Cotización {codigo} guardada como pendiente.')
+    return redirect('cotizaciones')
+
+
+@login_required
+@user_passes_test(es_admin, login_url='cotizaciones')
+@never_cache
+@transaction.atomic
+def editar_cotizacion(request, cotizacion_id):
+    cotizacion = get_object_or_404(
+        Cotizacion.objects.select_related('cliente').prefetch_related('detalles__menu'),
+        id=cotizacion_id,
+    )
+    if cotizacion.estado_cotizacion != 'PENDIENTE':
+        evento = Evento.objects.filter(cotizacion_id=cotizacion.id).first()
+        if cotizacion.estado_cotizacion == 'APROBADA' and evento:
+            messages.info(
+                request,
+                f'La cotización {cotizacion.codigo} ya fue aprobada y agendada.'
+            )
+            return redirect('detalle_evento', evento_id=evento.id)
+
+        messages.info(request, 'Solo se pueden editar cotizaciones pendientes.')
+        return redirect('cotizaciones')
+
+    if request.method != 'POST':
+        return _render_vista_cotizaciones(request, cotizacion)
+
+    nombre = request.POST.get('nombre', '').strip()
+    contacto = request.POST.get('contacto', '').strip()
+    tipo_cliente = request.POST.get('tipo_cliente', 'PARTICULAR')
+    fecha_evento = request.POST.get('fecha_evento', '').strip()
+    hora_entrega = request.POST.get('hora_entrega', '15:00').strip()
+    direccion = request.POST.get('direccion', '').strip()
+    observaciones = request.POST.get('observaciones', '').strip()
+    menu_ids = request.POST.getlist('menu_id[]')
+    cantidades = request.POST.getlist('cantidad[]')
+
+    if not nombre or not contacto or not fecha_evento or not direccion:
+        messages.error(request, 'Completa todos los campos obligatorios.')
+        return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
+
+    items_validos = []
+    for menu_id, cantidad_str in zip(menu_ids, cantidades):
+        try:
+            cantidad = int(cantidad_str)
+            if cantidad <= 0:
+                messages.error(request, 'La cantidad debe ser mayor a cero.')
+                return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
+            producto = get_object_or_404(Menu, id=menu_id)
+            items_validos.append((producto, cantidad))
+        except (ValueError, TypeError):
+            continue
+
+    if not items_validos:
+        messages.error(request, 'Agrega al menos un producto válido a la cotización.')
+        return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
+
+    cliente_actual = cotizacion.cliente
+    correo = contacto if '@' in contacto else ''
+    telefono = contacto if '@' not in contacto else ''
+    contacto_actual = cliente_actual.correo or cliente_actual.telefono
+    if (
+        nombre != cliente_actual.nombre
+        or contacto != contacto_actual
+        or tipo_cliente != cliente_actual.tipo_cliente
+    ):
+        cliente, _ = Cliente.objects.get_or_create(
+            nombre=nombre,
+            correo=correo,
+            telefono=telefono,
+            tipo_cliente=tipo_cliente,
+        )
+        cotizacion.cliente = cliente
+
+    cotizacion.fecha_evento = fecha_evento
+    cotizacion.hora_entrega = hora_entrega
+    cotizacion.direccion_entrega = direccion
+    cotizacion.observaciones = observaciones
+    cotizacion.save()
+
+    precios_historicos = {
+        detalle.menu_id: detalle.precio_unitario_aplicado
+        for detalle in cotizacion.detalles.all()
+    }
+    cotizacion.detalles.all().delete()
+    for producto, cantidad in items_validos:
+        precio = precios_historicos.get(producto.id, producto.precio_unitario)
+        Detalle.objects.create(
+            cotizacion=cotizacion,
+            menu=producto,
+            cantidad_raciones=cantidad,
+            precio_unitario_aplicado=precio,
+            subtotal=precio * cantidad,
+        )
+
+    cotizacion.recalcular_totales()
+    if request.POST.get('accion') == 'aprobar':
+        cotizacion.estado_cotizacion = 'APROBADA'
+        cotizacion.save(update_fields=['estado_cotizacion'])
+        Evento.objects.update_or_create(
+            cotizacion=cotizacion,
+            defaults={
+                'fecha_evento': fecha_evento,
+                'hora_entrega': hora_entrega,
+                'direccion_entrega': direccion,
+                'observaciones': observaciones,
+                'estado_evento': 'AGENDADO',
+            },
+        )
+        messages.success(
+            request,
+            f'Cotización {cotizacion.codigo} aprobada y agendada automáticamente.'
+        )
+        return redirect('agenda')
+
+    messages.success(request, f'Cotización {cotizacion.codigo} actualizada correctamente.')
     return redirect('cotizaciones')
 
 
