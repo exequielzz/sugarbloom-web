@@ -134,6 +134,7 @@ body {
 .status-pill { display: inline-block; white-space: nowrap; }
 .pill-ok { background: var(--mint-bg); color: var(--mint-text); }
 .pill-amber { background: var(--amber-bg); color: var(--amber-text); }
+.pill-danger { background: var(--danger-bg); color: var(--danger-text); }
 
 /* Calendario Agenda */
 .cal-table { width: 100%; border-collapse: collapse; table-layout: fixed; }

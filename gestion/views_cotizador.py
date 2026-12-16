@@ -26,7 +26,11 @@ def vista_cotizaciones(request):
 
 
 def _render_vista_cotizaciones(request, cotizacion_edicion=None):
-    cotizaciones = Cotizacion.objects.select_related('cliente', 'evento').order_by('-id')
+    cotizaciones = (
+        Cotizacion.objects.select_related('cliente', 'evento')
+        .prefetch_related('evento__pagos')
+        .order_by('-id')
+    )
     busqueda = request.GET.get('q', '').strip()
     estado = request.GET.get('estado', 'todas')
 
@@ -42,6 +46,8 @@ def _render_vista_cotizaciones(request, cotizacion_edicion=None):
         cotizaciones = cotizaciones.filter(estado_cotizacion='APROBADA')
     elif estado == 'rechazada':
         cotizaciones = cotizaciones.filter(estado_cotizacion='RECHAZADA')
+    elif estado == 'cancelada':
+        cotizaciones = cotizaciones.filter(estado_cotizacion='CANCELADA')
     else:
         estado = 'todas'
 
@@ -60,6 +66,83 @@ def _render_vista_cotizaciones(request, cotizacion_edicion=None):
         'busqueda': busqueda,
         'estado_seleccionado': estado,
     })
+
+
+@login_required
+@user_passes_test(es_admin, login_url='cotizaciones')
+@transaction.atomic
+def cerrar_cotizacion(request, cotizacion_id):
+    if request.method != 'POST':
+        return redirect('cotizaciones')
+
+    cotizacion = get_object_or_404(
+        Cotizacion.objects.select_for_update(),
+        id=cotizacion_id,
+    )
+    accion = request.POST.get('accion', '')
+    motivo = request.POST.get('motivo', '').strip()
+    if not motivo or len(motivo) > 500:
+        messages.error(request, 'Ingresa un motivo de hasta 500 caracteres.')
+        return redirect('cotizaciones')
+
+    if accion == 'RECHAZAR':
+        if cotizacion.estado_cotizacion != 'PENDIENTE':
+            messages.error(request, 'Solo se pueden rechazar cotizaciones pendientes.')
+            return redirect('cotizaciones')
+        nuevo_estado = 'RECHAZADA'
+        resolucion_abonos = ''
+        evento = None
+    elif accion == 'CANCELAR':
+        if cotizacion.estado_cotizacion != 'APROBADA':
+            messages.error(request, 'Solo se pueden cancelar cotizaciones aprobadas.')
+            return redirect('cotizaciones')
+        evento = get_object_or_404(
+            Evento.objects.select_for_update(),
+            cotizacion_id=cotizacion.id,
+        )
+        total_abonado = evento.total_abonado
+        resolucion_abonos = request.POST.get('resolucion_abonos', '').strip()
+        if total_abonado and request.POST.get('confirmar_abonos') != 'si':
+            messages.error(
+                request,
+                'Confirma que revisarás la resolución de los abonos antes de cancelar.',
+            )
+            return redirect('cotizaciones')
+        if total_abonado and not resolucion_abonos:
+            messages.error(
+                request,
+                'Ingresa el plan de resolución para los abonos registrados.',
+            )
+            return redirect('cotizaciones')
+        nuevo_estado = 'CANCELADA'
+    else:
+        messages.error(request, 'La acción solicitada no es válida.')
+        return redirect('cotizaciones')
+
+    fecha_cierre = timezone.now()
+    cotizacion.estado_cotizacion = nuevo_estado
+    cotizacion.motivo_cierre = motivo
+    cotizacion.resolucion_abonos = resolucion_abonos
+    cotizacion.fecha_cierre = fecha_cierre
+    cotizacion.usuario_cierre = request.user
+    cotizacion.save(update_fields=[
+        'estado_cotizacion',
+        'motivo_cierre',
+        'resolucion_abonos',
+        'fecha_cierre',
+        'usuario_cierre',
+    ])
+
+    if evento:
+        evento.estado_evento = 'CANCELADO'
+        evento.save(update_fields=['estado_evento'])
+
+    messages.success(
+        request,
+        f'Cotización {cotizacion.codigo} '
+        f'{"rechazada" if nuevo_estado == "RECHAZADA" else "cancelada"}.',
+    )
+    return redirect('cotizaciones')
 
 
 @login_required

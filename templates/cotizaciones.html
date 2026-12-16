@@ -24,6 +24,7 @@
         <option value="pendiente" {% if estado_seleccionado == 'pendiente' %}selected{% endif %}>Pendientes</option>
         <option value="aprobada" {% if estado_seleccionado == 'aprobada' %}selected{% endif %}>Aprobadas</option>
         <option value="rechazada" {% if estado_seleccionado == 'rechazada' %}selected{% endif %}>Rechazadas</option>
+        <option value="cancelada" {% if estado_seleccionado == 'cancelada' %}selected{% endif %}>Canceladas</option>
       </select>
     </div>
     <div class="cotizaciones-filtro-acciones">
@@ -66,15 +67,32 @@
         </td>
         <td data-label="Total"><strong>{{ c.monto_total|clp }}</strong></td>
         <td data-label="Estado">
-          <span class="pill status-pill {% if c.estado_cotizacion == 'APROBADA' %}pill-ok{% else %}pill-amber{% endif %}">
+          <span class="pill status-pill {% if c.estado_cotizacion == 'APROBADA' %}pill-ok{% elif c.estado_cotizacion == 'CANCELADA' %}pill-danger{% else %}pill-amber{% endif %}" {% if c.estado_cotizacion == 'CANCELADA' %}style="background-color:#FCE8E6; color:#C5221F;"{% endif %}>
             {{ c.get_estado_cotizacion_display }}
           </span>
+          {% if c.motivo_cierre %}
+            <small class="quote-meta">Motivo: {{ c.motivo_cierre }}</small>
+            <small class="quote-meta">
+              Cerrada {{ c.fecha_cierre|date:"d M Y H:i" }} ·
+              {{ c.usuario_cierre.get_full_name|default:c.usuario_cierre.username }}
+            </small>
+          {% endif %}
         </td>
         <td data-label="Acciones">
           {% if c.estado_cotizacion == 'PENDIENTE' %}
             {% if puede_editar %}
               <div class="quote-actions">
                 <a href="{% url 'editar_cotizacion' c.id %}" class="btn btn-secondary">Editar</a>
+                <details>
+                  <summary class="btn btn-secondary">Rechazar</summary>
+                  <form method="post" action="{% url 'cerrar_cotizacion' c.id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="RECHAZAR">
+                    <label>Motivo del rechazo *</label>
+                    <textarea name="motivo" maxlength="500" required></textarea>
+                    <button type="submit" class="btn btn-secondary">Confirmar rechazo</button>
+                  </form>
+                </details>
               </div>
             {% else %}
               <span style="color:var(--muted); font-size:12px;">En espera</span>
@@ -85,10 +103,35 @@
               <a href="{% url 'detalle_evento' c.evento.id %}" class="btn btn-secondary">Ver abonos</a>
               {% if puede_editar and c.estado_cotizacion == 'APROBADA' %}
                 <a href="{% url 'modificar_pedido_evento' c.evento.id %}" class="btn btn-primary quote-action-full">Modificar pedido</a>
+                <details>
+                  <summary class="btn btn-secondary">Cancelar evento</summary>
+                  <form method="post" action="{% url 'cerrar_cotizacion' c.id %}" onsubmit="return confirm('¿Confirmas cancelar este evento?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="CANCELAR">
+                    <label>Motivo de cancelación *</label>
+                    <textarea name="motivo" maxlength="500" required></textarea>
+                    {% if c.evento.total_abonado %}
+                      <div class="alert alert-warning">
+                        Hay {{ c.evento.total_abonado|clp }} en abonos. No se borrarán ni reembolsarán automáticamente.
+                      </div>
+                      <label>Plan de resolución de abonos *</label>
+                      <textarea name="resolucion_abonos" required></textarea>
+                      <label>
+                        <input type="checkbox" name="confirmar_abonos" value="si" required>
+                        Confirmo que revisaré la resolución de estos abonos.
+                      </label>
+                    {% endif %}
+                    <button type="submit" class="btn btn-secondary">Confirmar cancelación</button>
+                  </form>
+                </details>
               {% endif %}
             </div>
           {% else %}
-            —
+            {% if c.motivo_cierre %}
+              Cierre registrado
+            {% else %}
+              —
+            {% endif %}
           {% endif %}
         </td>
       </tr>

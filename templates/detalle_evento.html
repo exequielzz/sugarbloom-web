@@ -12,10 +12,19 @@
         <small style="color:var(--primary); font-weight:700;">{{ evento.cotizacion.codigo }}</small>
         <h1 style="margin:4px 0 8px;">{{ evento.cotizacion.cliente.nombre }}</h1>
       </div>
-      <span class="pill {% if evento.excedente_abonos %}pill-amber{% elif evento.saldo_pendiente == 0 %}pill-ok{% else %}pill-amber{% endif %}">
-        {% if evento.excedente_abonos %}Excedente de abonos{% elif evento.saldo_pendiente == 0 %}Pagado 100%{% else %}Saldo Pendiente{% endif %}
+      <span class="pill {% if evento.estado_evento == 'CANCELADO' %}pill-amber{% elif evento.excedente_abonos %}pill-amber{% elif evento.saldo_pendiente == 0 %}pill-ok{% else %}pill-amber{% endif %}">
+        {% if evento.estado_evento == 'CANCELADO' %}Evento cancelado{% elif evento.excedente_abonos %}Excedente de abonos{% elif evento.saldo_pendiente == 0 %}Pagado 100%{% else %}Saldo Pendiente{% endif %}
       </span>
     </div>
+
+    {% if evento.estado_evento == 'CANCELADO' %}
+      <div class="alert alert-warning">
+        <strong>Motivo:</strong> {{ evento.cotizacion.motivo_cierre }}
+        {% if evento.cotizacion.resolucion_abonos %}
+          <br><strong>Resolución de abonos:</strong> {{ evento.cotizacion.resolucion_abonos }}
+        {% endif %}
+      </div>
+    {% endif %}
 
     {% if puede_editar and evento.cotizacion.estado_cotizacion == 'APROBADA' %}
       <a href="{% url 'modificar_pedido_evento' evento.id %}" class="btn btn-primary" style="margin:8px 0 12px;">
@@ -102,7 +111,13 @@
       </div>
     {% endif %}
 
-    {% if puede_editar and evento.saldo_pendiente > 0 %}
+    {% if evento.estado_evento == 'CANCELADO' and evento.total_abonado %}
+      <div class="alert alert-warning">
+        Los abonos se conservaron. Revisa la resolución acordada antes de hacer cualquier devolución.
+      </div>
+    {% endif %}
+
+    {% if puede_editar and evento.estado_evento != 'CANCELADO' and evento.saldo_pendiente > 0 %}
       <button type="button" class="btn btn-primary" style="width:100%; justify-content:center; margin-bottom:18px;" onclick="document.getElementById('modal-abono').classList.add('open')">
         + Registrar Abono
       </button>
@@ -120,7 +135,7 @@
   </div>
 </div>
 
-{% if puede_editar and evento.saldo_pendiente > 0 %}
+{% if puede_editar and evento.estado_evento != 'CANCELADO' and evento.saldo_pendiente > 0 %}
 <div class="modal-backdrop" id="modal-abono">
   <div class="modal-box" style="max-width:440px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">

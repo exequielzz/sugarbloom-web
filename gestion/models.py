@@ -11,7 +11,6 @@ class Cliente(models.Model):
         ('PARTICULAR', 'Particular (Exento / Neto)'),
         ('EMPRESA', 'Empresa (+19% IVA desglosado)'),
     ]
-    rut_cliente = models.CharField(max_length=12, unique=True, blank=True, null=True)
     nombre = models.CharField(max_length=100)
     telefono = models.CharField(max_length=20, blank=True)
     correo = models.EmailField(max_length=100, blank=True)
@@ -37,6 +36,7 @@ class Cotizacion(models.Model):
         ('PENDIENTE', 'Pendiente'),
         ('APROBADA', 'Aprobada y Agendada'),
         ('RECHAZADA', 'Rechazada'),
+        ('CANCELADA', 'Cancelada'),
     ]
     codigo = models.CharField(max_length=20, unique=True)  # Ej: COT-2026-054
     cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name='cotizaciones')
@@ -49,6 +49,16 @@ class Cotizacion(models.Model):
     hora_entrega = models.TimeField(null=True, blank=True)
     direccion_entrega = models.CharField(max_length=200, blank=True)
     observaciones = models.TextField(blank=True)
+    motivo_cierre = models.CharField(max_length=500, blank=True)
+    resolucion_abonos = models.TextField(blank=True)
+    fecha_cierre = models.DateTimeField(null=True, blank=True)
+    usuario_cierre = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='cierres_cotizaciones',
+    )
 
     def recalcular_totales(self):
         suma = sum(item.subtotal for item in self.detalles.all())
@@ -79,12 +89,20 @@ class Detalle(models.Model):
 
 
 class Evento(models.Model):
+    ESTADO_CHOICES = [
+        ('AGENDADO', 'Agendado'),
+        ('CANCELADO', 'Cancelado'),
+    ]
     cotizacion = models.OneToOneField(Cotizacion, on_delete=models.PROTECT, related_name='evento')
     fecha_evento = models.DateField()
     hora_entrega = models.TimeField()
     direccion_entrega = models.CharField(max_length=200)
     observaciones = models.TextField(blank=True)
-    estado_evento = models.CharField(max_length=30, default='AGENDADO')
+    estado_evento = models.CharField(
+        max_length=30,
+        choices=ESTADO_CHOICES,
+        default='AGENDADO',
+    )
 
     @property
     def total_abonado(self):

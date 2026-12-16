@@ -20,7 +20,7 @@ def vista_agenda(request):
     eventos_mes = Evento.objects.select_related('cotizacion__cliente').filter(
         fecha_evento__year=anio,
         fecha_evento__month=mes,
-    ).order_by('fecha_evento', 'hora_entrega')
+    ).exclude(estado_evento='CANCELADO').order_by('fecha_evento', 'hora_entrega')
 
     # Contadores KPI superiores
     total_eventos = eventos_mes.count()
@@ -78,6 +78,9 @@ def detalle_evento(request, evento_id):
 @user_passes_test(es_admin, login_url='agenda')
 def registrar_abono(request, evento_id):
     evento = get_object_or_404(Evento, id=evento_id)
+    if evento.estado_evento == 'CANCELADO':
+        messages.error(request, 'No se pueden registrar abonos para un evento cancelado.')
+        return redirect('detalle_evento', evento_id=evento.id)
     if request.method == 'POST':
         try:
             monto = int(request.POST.get('monto_abonado', 0))

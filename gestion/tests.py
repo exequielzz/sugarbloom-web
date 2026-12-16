@@ -295,6 +295,144 @@ class CotizacionEdicionTests(TestCase):
         self.assertEqual(Evento.objects.filter(cotizacion=self.cotizacion).count(), 1)
 
 
+class CotizacionCierreTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.admin = user_model.objects.create_user(
+            username='admin-cierre',
+            password='test-password',
+            is_staff=True,
+        )
+        self.client.force_login(self.admin)
+        self.cliente = Cliente.objects.create(nombre='Cliente cierre')
+        self.cotizacion = Cotizacion.objects.create(
+            codigo='COT-2026-099',
+            cliente=self.cliente,
+            estado_cotizacion='PENDIENTE',
+            fecha_evento='2026-12-20',
+            hora_entrega='17:30',
+            direccion_entrega='Calle de prueba 123',
+        )
+
+    def test_cancelled_status_has_red_inline_pill_styles(self):
+        self.cotizacion.estado_cotizacion = 'CANCELADA'
+        self.cotizacion.save(update_fields=['estado_cotizacion'])
+
+        response = self.client.get(reverse('cotizaciones'))
+
+        self.assertContains(
+            response,
+            'style="background-color:#FCE8E6; color:#C5221F;"',
+        )
+
+    def test_pending_quote_can_be_rejected_with_reason_and_audit(self):
+        response = self.client.post(
+            reverse('cerrar_cotizacion', args=[self.cotizacion.id]),
+            {'accion': 'RECHAZAR', 'motivo': 'No tenemos disponibilidad'},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.url.startswith(reverse('cotizaciones')))
+        self.cotizacion.refresh_from_db()
+        self.assertEqual(self.cotizacion.estado_cotizacion, 'RECHAZADA')
+        self.assertEqual(self.cotizacion.motivo_cierre, 'No tenemos disponibilidad')
+        self.assertEqual(self.cotizacion.usuario_cierre, self.admin)
+        self.assertIsNotNone(self.cotizacion.fecha_cierre)
+
+    def test_approved_quote_can_be_cancelled_without_deleting_payments(self):
+        self.cotizacion.estado_cotizacion = 'APROBADA'
+        self.cotizacion.save(update_fields=['estado_cotizacion'])
+        evento = Evento.objects.create(
+            cotizacion=self.cotizacion,
+            fecha_evento='2026-12-20',
+            hora_entrega='17:30',
+            direccion_entrega='Calle de prueba 123',
+        )
+        pago = PagoAbono.objects.create(
+            evento=evento,
+            fecha_pago='2026-12-16',
+            monto_abonado=10000,
+        )
+        url = reverse('cerrar_cotizacion', args=[self.cotizacion.id])
+        datos = {
+            'accion': 'CANCELAR',
+            'motivo': 'El cliente suspendió el evento',
+            'resolucion_abonos': 'Coordinar devolución con el cliente',
+        }
+
+        response = self.client.post(url, datos, follow=True)
+        self.assertContains(response, 'Confirma que revisarás la resolución')
+        self.cotizacion.refresh_from_db()
+        self.assertEqual(self.cotizacion.estado_cotizacion, 'APROBADA')
+
+        datos['confirmar_abonos'] = 'si'
+        datos.pop('resolucion_abonos')
+        response = self.client.post(url, datos, follow=True)
+        self.assertContains(response, 'Ingresa el plan de resolución')
+        self.cotizacion.refresh_from_db()
+        evento.refresh_from_db()
+        self.assertEqual(self.cotizacion.estado_cotizacion, 'APROBADA')
+        self.assertEqual(evento.estado_evento, 'AGENDADO')
+
+        datos['resolucion_abonos'] = 'Coordinar devolución con el cliente'
+        response = self.client.post(url, datos)
+        self.assertRedirects(response, reverse('cotizaciones'))
+        self.cotizacion.refresh_from_db()
+        evento.refresh_from_db()
+        self.assertEqual(self.cotizacion.estado_cotizacion, 'CANCELADA')
+        self.assertEqual(self.cotizacion.motivo_cierre, 'El cliente suspendió el evento')
+        self.assertEqual(
+            self.cotizacion.resolucion_abonos,
+            'Coordinar devolución con el cliente',
+        )
+        self.assertEqual(evento.estado_evento, 'CANCELADO')
+        self.assertTrue(PagoAbono.objects.filter(pk=pago.pk).exists())
+        self.assertEqual(Evento.objects.filter(fecha_evento='2026-12-20').count(), 1)
+
+        agenda_response = self.client.get('/?anio=2026&mes=12')
+        self.assertNotContains(agenda_response, 'Cliente cierre')
+        abono_response = self.client.post(
+            reverse('registrar_abono', args=[evento.id]),
+            {'monto_abonado': '1000'},
+            follow=True,
+        )
+        self.assertContains(abono_response, 'No se pueden registrar abonos')
+        self.assertEqual(PagoAbono.objects.filter(evento=evento).count(), 1)
+
+    def test_rejection_requires_pending_state(self):
+        self.cotizacion.estado_cotizacion = 'APROBADA'
+        self.cotizacion.save(update_fields=['estado_cotizacion'])
+
+        response = self.client.post(
+            reverse('cerrar_cotizacion', args=[self.cotizacion.id]),
+            {'accion': 'RECHAZAR', 'motivo': 'Motivo'},
+            follow=True,
+        )
+
+        self.assertContains(response, 'Solo se pueden rechazar cotizaciones pendientes.')
+        self.cotizacion.refresh_from_db()
+        self.assertEqual(self.cotizacion.estado_cotizacion, 'APROBADA')
+        self.assertIsNone(self.cotizacion.fecha_cierre)
+
+    def test_only_admin_can_close_quotes(self):
+        viewer = get_user_model().objects.create_user(
+            username='viewer-cierre',
+            password='test-password',
+        )
+        self.client.force_login(viewer)
+
+        response = self.client.post(
+            reverse('cerrar_cotizacion', args=[self.cotizacion.id]),
+            {'accion': 'RECHAZAR', 'motivo': 'No tenemos disponibilidad'},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.url.startswith(reverse('cotizaciones')))
+        self.cotizacion.refresh_from_db()
+        self.assertEqual(self.cotizacion.estado_cotizacion, 'PENDIENTE')
+        self.assertIsNone(self.cotizacion.fecha_cierre)
+
+
 class PedidoAprobadoModificacionTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
