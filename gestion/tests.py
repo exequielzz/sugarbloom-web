@@ -125,6 +125,14 @@ class CotizacionEdicionTests(TestCase):
         self.assertEqual(response.context['cotizaciones'].count(), 0)
         self.assertContains(response, 'No encontramos cotizaciones con esos filtros.')
 
+    def test_agenda_displays_month_name_in_spanish(self):
+        response = self.client.get(
+            reverse('agenda'),
+            {'anio': '2026', 'mes': '1'},
+        )
+
+        self.assertContains(response, 'Agenda digital — Enero 2026')
+
     def test_edit_page_prefills_pending_quote(self):
         response = self.client.get(
             reverse('editar_cotizacion', args=[self.cotizacion.id])

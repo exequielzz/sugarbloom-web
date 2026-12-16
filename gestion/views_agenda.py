@@ -3,6 +3,7 @@ from datetime import date
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib import messages
+from django.utils.formats import date_format
 from django.utils import timezone
 from .models import Cotizacion, Evento, PagoAbono
 
@@ -49,7 +50,7 @@ def vista_agenda(request):
     return render(request, 'agenda.html', {
         'anio': anio,
         'mes': mes,
-        'nombre_mes': date(anio, mes, 1).strftime('%B %Y').capitalize(),
+        'nombre_mes': date_format(date(anio, mes, 1), 'F Y').capitalize(),
         'semanas': semanas,
         'total_eventos': total_eventos,
         'abonos_pagados': abonos_pagados,
