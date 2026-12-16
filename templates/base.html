@@ -12,7 +12,7 @@
     <div class="nav-links">
       <span class="brand">SugarBloom</span>
       <a href="{% url 'agenda' %}" class="{% if request.resolver_match.url_name == 'agenda' or request.resolver_match.url_name == 'detalle_evento' %}active{% endif %}">Agenda</a>
-      <a href="{% url 'cotizaciones' %}" class="{% if request.resolver_match.url_name == 'cotizaciones' %}active{% endif %}">Cotizaciones</a>
+      <a href="{% url 'cotizaciones' %}" class="{% if request.resolver_match.url_name == 'cotizaciones' or request.resolver_match.url_name == 'detalle_cotizacion' %}active{% endif %}">Cotizaciones</a>
       <a href="{% url 'catalogo' %}" class="{% if request.resolver_match.url_name == 'catalogo' %}active{% endif %}">Catálogo / Menú</a>
     </div>
     <div style="display:flex; align-items:center; gap:12px;">
@@ -41,5 +41,96 @@
 
     {% block content %}{% endblock %}
   </main>
+  <script>
+    function formatearFechaWhatsApp(fecha) {
+      const coincidencia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha || '');
+      if (!coincidencia) {
+        return 'Por confirmar';
+      }
+
+      const [, anio, mes, dia] = coincidencia.map(Number);
+      return new Intl.DateTimeFormat('es-CL', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).format(new Date(anio, mes - 1, dia));
+    }
+
+    async function copiarCotizacionWhatsApp(datos) {
+      const productos = Array.isArray(datos.productos) ? datos.productos : [];
+      if (!datos.nombre || productos.length === 0) {
+        alert('La cotización debe tener un cliente y al menos un producto.');
+        return;
+      }
+
+      const formatoCLP = monto => '$' + Number(monto).toLocaleString('es-CL');
+      const subtotalCalculado = productos.reduce(
+        (total, producto) => total + Number(producto.subtotal),
+        0,
+      );
+      const subtotal = Number.isFinite(Number(datos.subtotal))
+        ? Number(datos.subtotal)
+        : subtotalCalculado;
+      const esEmpresa = datos.tipo_cliente === 'EMPRESA';
+      const iva = Number.isFinite(Number(datos.iva))
+        ? Number(datos.iva)
+        : esEmpresa ? Math.round(subtotal * 0.19) : 0;
+      const total = Number.isFinite(Number(datos.total))
+        ? Number(datos.total)
+        : subtotal + iva;
+      const aprobado = datos.estado === 'APROBADA';
+      const lineas = [
+        `🍰 *SUGARBLOOM — ${aprobado ? 'Pedido confirmado' : 'Cotización'}*`,
+      ];
+
+      if (datos.codigo) {
+        lineas.push(`*Código:* ${datos.codigo}`);
+      }
+
+      lineas.push(
+        '',
+        `Hola, *${datos.nombre}*. Te comparto ${aprobado ? 'el detalle de tu pedido confirmado' : 'el detalle de la cotización'}:`,
+        '',
+        `📅 *Entrega:* ${formatearFechaWhatsApp(datos.fecha)}${datos.hora ? ` a las ${datos.hora}` : ''}`,
+        `📍 *Dirección:* ${datos.direccion || 'Por confirmar'}`,
+        '',
+        '🧁 *Productos*',
+        ...productos.map(producto =>
+          `• ${producto.cantidad} × ${producto.nombre}\n  ${formatoCLP(producto.precio_unitario)} c/u · Subtotal: ${formatoCLP(producto.subtotal)}`
+        ),
+        '',
+        `*Subtotal:* ${formatoCLP(subtotal)}`,
+      );
+
+      if (esEmpresa) {
+        lineas.push(`*IVA (19%):* ${formatoCLP(iva)}`);
+      }
+
+      lineas.push(`*Total: ${formatoCLP(total)}*`);
+      if (aprobado) {
+        lineas.push(
+          `*Total abonado:* ${formatoCLP(datos.total_abonado || 0)}`,
+          `*Saldo pendiente:* ${formatoCLP(datos.saldo_pendiente || 0)}`,
+          '',
+          'Si tienes alguna consulta sobre tu pedido, responde a este mensaje 😊',
+        );
+      } else {
+        lineas.push(
+          '',
+          `*Abono sugerido (50%):* ${formatoCLP(Math.round(total * 0.5))}`,
+          '',
+          'Si quieres confirmar o solicitar algún cambio, responde a este mensaje 😊',
+        );
+      }
+
+      try {
+        await navigator.clipboard.writeText(lineas.join('\n'));
+        alert('Detalle completo copiado. Ya puedes pegarlo en WhatsApp.');
+      } catch (error) {
+        console.error('No se pudo copiar el detalle para WhatsApp.', error);
+        alert('No se pudo copiar. Revisa los permisos del navegador e inténtalo nuevamente.');
+      }
+    }
+  </script>
 </body>
 </html>

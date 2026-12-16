@@ -72,6 +72,72 @@ def vista_cotizaciones(request):
     return _render_vista_cotizaciones(request)
 
 
+@login_required
+def detalle_cotizacion(request, cotizacion_id):
+    cotizacion = get_object_or_404(
+        Cotizacion.objects.select_related(
+            'cliente',
+            'usuario_cierre',
+        ).prefetch_related(
+            'modificaciones__usuario',
+        ),
+        id=cotizacion_id,
+    )
+    detalles = list(cotizacion.detalles.select_related('menu').order_by('id'))
+    evento = (
+        Evento.objects.filter(cotizacion=cotizacion)
+        .prefetch_related('pagos')
+        .first()
+    )
+    fecha_entrega = evento.fecha_evento if evento else cotizacion.fecha_evento
+    hora_entrega = evento.hora_entrega if evento else cotizacion.hora_entrega
+    direccion_entrega = (
+        evento.direccion_entrega if evento else cotizacion.direccion_entrega
+    )
+    total_abonado = evento.total_abonado if evento else 0
+    saldo_pendiente = evento.saldo_pendiente if evento else 0
+    whatsapp_datos = {
+        'codigo': cotizacion.codigo,
+        'nombre': cotizacion.cliente.nombre,
+        'tipo_cliente': cotizacion.cliente.tipo_cliente,
+        'estado': cotizacion.estado_cotizacion,
+        'fecha': fecha_entrega.isoformat() if fecha_entrega else '',
+        'hora': hora_entrega.strftime('%H:%M') if hora_entrega else '',
+        'direccion': direccion_entrega,
+        'productos': [
+            {
+                'nombre': detalle.nombre_producto_aplicado or detalle.menu.nombre_producto,
+                'cantidad': detalle.cantidad_raciones,
+                'precio_unitario': detalle.precio_unitario_aplicado,
+                'subtotal': detalle.subtotal,
+            }
+            for detalle in detalles
+        ],
+        'subtotal': cotizacion.subtotal,
+        'iva': cotizacion.iva,
+        'total': cotizacion.monto_total,
+        'total_abonado': total_abonado,
+        'saldo_pendiente': saldo_pendiente,
+    }
+
+    return render(request, 'detalle_cotizacion.html', {
+        'cotizacion': cotizacion,
+        'detalles': detalles,
+        'evento': evento,
+        'fecha_entrega': fecha_entrega,
+        'hora_entrega': hora_entrega,
+        'direccion_entrega': direccion_entrega,
+        'total_abonado': total_abonado,
+        'saldo_pendiente': saldo_pendiente,
+        'puede_editar': es_admin(request.user),
+        'puede_copiar_whatsapp': (
+            cotizacion.estado_cotizacion == 'PENDIENTE'
+            or cotizacion.estado_cotizacion == 'APROBADA' and evento is not None
+        ),
+        'whatsapp_datos': whatsapp_datos,
+    })
+
+
 def _render_vista_cotizaciones(
     request,
     cotizacion_edicion=None,
@@ -132,7 +198,7 @@ def _render_vista_cotizaciones(
 @transaction.atomic
 def cerrar_cotizacion(request, cotizacion_id):
     if request.method != 'POST':
-        return redirect('cotizaciones')
+        return redirect('detalle_cotizacion', cotizacion_id=cotizacion_id)
 
     cotizacion = get_object_or_404(
         Cotizacion.objects.select_for_update(),
@@ -142,19 +208,19 @@ def cerrar_cotizacion(request, cotizacion_id):
     motivo = request.POST.get('motivo', '').strip()
     if not motivo or len(motivo) > 500:
         messages.error(request, 'Ingresa un motivo de hasta 500 caracteres.')
-        return redirect('cotizaciones')
+        return redirect('detalle_cotizacion', cotizacion_id=cotizacion.id)
 
     if accion == 'RECHAZAR':
         if cotizacion.estado_cotizacion != 'PENDIENTE':
             messages.error(request, 'Solo se pueden rechazar cotizaciones pendientes.')
-            return redirect('cotizaciones')
+            return redirect('detalle_cotizacion', cotizacion_id=cotizacion.id)
         nuevo_estado = 'RECHAZADA'
         resolucion_abonos = ''
         evento = None
     elif accion == 'CANCELAR':
         if cotizacion.estado_cotizacion != 'APROBADA':
             messages.error(request, 'Solo se pueden cancelar cotizaciones aprobadas.')
-            return redirect('cotizaciones')
+            return redirect('detalle_cotizacion', cotizacion_id=cotizacion.id)
         evento = get_object_or_404(
             Evento.objects.select_for_update(),
             cotizacion_id=cotizacion.id,
@@ -166,17 +232,17 @@ def cerrar_cotizacion(request, cotizacion_id):
                 request,
                 'Confirma que revisarás la resolución de los abonos antes de cancelar.',
             )
-            return redirect('cotizaciones')
+            return redirect('detalle_cotizacion', cotizacion_id=cotizacion.id)
         if total_abonado and not resolucion_abonos:
             messages.error(
                 request,
                 'Ingresa el plan de resolución para los abonos registrados.',
             )
-            return redirect('cotizaciones')
+            return redirect('detalle_cotizacion', cotizacion_id=cotizacion.id)
         nuevo_estado = 'CANCELADA'
     else:
         messages.error(request, 'La acción solicitada no es válida.')
-        return redirect('cotizaciones')
+        return redirect('detalle_cotizacion', cotizacion_id=cotizacion.id)
 
     fecha_cierre = timezone.now()
     cotizacion.estado_cotizacion = nuevo_estado
@@ -201,7 +267,7 @@ def cerrar_cotizacion(request, cotizacion_id):
         f'Cotización {cotizacion.codigo} '
         f'{"rechazada" if nuevo_estado == "RECHAZADA" else "cancelada"}.',
     )
-    return redirect('cotizaciones')
+    return redirect('detalle_cotizacion', cotizacion_id=cotizacion.id)
 
 
 @login_required

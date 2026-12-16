@@ -224,19 +224,16 @@ input:focus, select:focus { outline: 2px solid var(--primary-soft); border-color
 }
 .cotizaciones-filtros input,
 .cotizaciones-filtros select { width: 100%; }
-.cotizaciones-filtro-acciones,
-.quote-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cotizaciones-filtro-acciones { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .cotizaciones-table-wrapper { overflow-x: auto; }
 .tabla-cotizaciones { table-layout: fixed; }
-.tabla-cotizaciones th:nth-child(1) { width: 18%; }
-.tabla-cotizaciones th:nth-child(2) { width: 22%; }
-.tabla-cotizaciones th:nth-child(3) { width: 15%; }
-.tabla-cotizaciones th:nth-child(4) { width: 11%; }
-.tabla-cotizaciones th:nth-child(5) { width: 16%; }
-.tabla-cotizaciones th:nth-child(6) { width: 18%; }
+.tabla-cotizaciones th:nth-child(1) { width: 20%; }
+.tabla-cotizaciones th:nth-child(2) { width: 25%; }
+.tabla-cotizaciones th:nth-child(3) { width: 18%; }
+.tabla-cotizaciones th:nth-child(4) { width: 14%; }
+.tabla-cotizaciones th:nth-child(5) { width: 23%; }
 .tabla-cotizaciones .quote-code,
-.tabla-cotizaciones .status-pill,
-.quote-actions .btn { white-space: nowrap; }
+.tabla-cotizaciones .status-pill { white-space: nowrap; }
 .tabla-cotizaciones .quote-meta {
   display: block;
   margin-top: 3px;
@@ -244,8 +241,33 @@ input:focus, select:focus { outline: 2px solid var(--primary-soft); border-color
   font-size: 11px;
 }
 .tabla-cotizaciones .quote-client { display: block; }
-.quote-actions .btn { padding: 7px 10px; font-size: 12px; }
-.quote-actions .quote-action-full { flex: 0 0 100%; justify-content: center; }
+.quote-list-hint { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.tabla-cotizaciones .quote-row-selectable { cursor: pointer; transition: background-color 140ms ease; }
+.tabla-cotizaciones .quote-row-selectable:hover,
+.tabla-cotizaciones .quote-row-selectable:focus-visible { background: #FCF8FA; }
+.tabla-cotizaciones .quote-row-selectable:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.tabla-cotizaciones .quote-row-selectable:hover .quote-code { color: var(--primary); }
+.cotizacion-detalle-acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cotizacion-acciones-extra > summary { cursor: pointer; list-style: none; }
+.cotizacion-acciones-extra > summary::-webkit-details-marker { display: none; }
+.cotizacion-acciones-panel {
+  display: grid;
+  gap: 10px;
+  max-width: 480px;
+  margin-top: 8px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.cotizacion-acciones-panel form { display: grid; gap: 10px; }
+.cotizacion-acciones-panel .alert { margin: 0; }
+.cotizacion-acciones-panel .confirmar-abonos { display: flex; align-items: flex-start; gap: 8px; }
+.cotizacion-acciones-panel .confirmar-abonos input { width: auto; margin-top: 3px; }
 .cotizaciones-empty td { padding: 26px; color: var(--muted); text-align: center; }
 
 .item-row {
@@ -479,15 +501,6 @@ input:focus, select:focus { outline: 2px solid var(--primary-soft); border-color
         font-size: 12px;
         font-weight: 700;
     }
-    .tabla-cotizaciones td[data-label="Acciones"] {
-        display: block;
-        border-bottom: 0;
-    }
-    .tabla-cotizaciones td[data-label="Acciones"]::before {
-        display: block;
-        margin-bottom: 8px;
-    }
-    .tabla-cotizaciones .quote-actions { gap: 8px; }
     .tabla-cotizaciones tr.cotizaciones-empty td {
         display: block;
         text-align: center;

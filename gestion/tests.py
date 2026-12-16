@@ -55,9 +55,59 @@ class CotizacionEdicionTests(TestCase):
 
         self.assertContains(
             response,
+            reverse('detalle_cotizacion', args=[self.cotizacion.id]),
+        )
+        self.assertContains(response, 'class="quote-row-selectable"')
+        self.assertContains(response, 'tabindex="0"')
+        self.assertNotContains(
+            response,
             reverse('editar_cotizacion', args=[self.cotizacion.id]),
         )
-        self.assertContains(response, 'Editar')
+        self.assertNotContains(response, 'Rechazar')
+
+        detail_response = self.client.get(
+            reverse('detalle_cotizacion', args=[self.cotizacion.id])
+        )
+        self.assertContains(detail_response, 'Editar cotización')
+        self.assertContains(detail_response, 'Rechazar')
+
+    def test_quote_detail_displays_products_totals_and_whatsapp_action(self):
+        response = self.client.get(
+            reverse('detalle_cotizacion', args=[self.cotizacion.id])
+        )
+
+        self.assertContains(response, 'COT-2026-001')
+        self.assertContains(response, 'Cliente de prueba')
+        self.assertContains(response, 'Torta')
+        self.assertContains(response, '$20.000')
+        self.assertContains(response, 'Copiar detalle para WhatsApp')
+        self.assertEqual(
+            response.context['whatsapp_datos']['productos'][0]['nombre'],
+            'Torta',
+        )
+
+    def test_closed_quote_detail_shows_reason_without_whatsapp_action(self):
+        self.cotizacion.estado_cotizacion = 'RECHAZADA'
+        self.cotizacion.motivo_cierre = 'El cliente desistió'
+        self.cotizacion.fecha_cierre = timezone.now()
+        self.cotizacion.usuario_cierre = self.admin
+        self.cotizacion.save(
+            update_fields=[
+                'estado_cotizacion',
+                'motivo_cierre',
+                'fecha_cierre',
+                'usuario_cierre',
+            ]
+        )
+
+        response = self.client.get(
+            reverse('detalle_cotizacion', args=[self.cotizacion.id])
+        )
+
+        self.assertContains(response, 'El cliente desistió')
+        self.assertNotContains(response, 'Copiar detalle para WhatsApp')
+        self.assertNotContains(response, 'Rechazar')
+        self.assertNotContains(response, 'Cancelar evento')
 
     def test_quotation_list_searches_by_code_and_filters_status(self):
         response = self.client.get(
@@ -166,18 +216,49 @@ class CotizacionEdicionTests(TestCase):
         response = self.client.get(reverse('cotizaciones'))
         html = response.content.decode()
 
-        self.assertIn('href="/?anio=2026&amp;mes=12"', html)
-        self.assertIn(
+        self.assertNotIn('href="/?anio=2026&amp;mes=12"', html)
+        self.assertNotIn(
             f'href="{reverse("detalle_evento", args=[evento.id])}"',
             html,
         )
-        self.assertContains(response, 'Ver abonos')
-        self.assertContains(response, 'Modificar pedido')
-        self.assertContains(response, 'quote-action-full')
+        self.assertNotContains(response, 'Ver abonos')
+        self.assertNotContains(response, 'Modificar pedido')
+        self.assertContains(
+            response,
+            reverse('detalle_cotizacion', args=[self.cotizacion.id]),
+        )
+
+    def test_approved_quote_detail_shows_payments_and_balance(self):
+        self.cotizacion.estado_cotizacion = 'APROBADA'
+        self.cotizacion.save(update_fields=['estado_cotizacion'])
+        evento = Evento.objects.create(
+            cotizacion=self.cotizacion,
+            fecha_evento='2026-12-24',
+            hora_entrega='18:00',
+            direccion_entrega='Dirección de prueba',
+        )
+        PagoAbono.objects.create(
+            evento=evento,
+            fecha_pago='2026-12-01',
+            monto_abonado=5000,
+            metodo_pago='EFECTIVO',
+        )
+
+        response = self.client.get(
+            reverse('detalle_cotizacion', args=[self.cotizacion.id])
+        )
+
+        self.assertContains(response, 'Abonos y saldo')
+        self.assertContains(response, 'Efectivo')
+        self.assertContains(response, '$5.000')
+        self.assertContains(response, '$15.000')
+        self.assertContains(response, 'Copiar detalle para WhatsApp')
         self.assertContains(
             response,
             reverse('modificar_pedido_evento', args=[evento.id]),
         )
+        self.assertContains(response, reverse('detalle_evento', args=[evento.id]))
+        self.assertContains(response, 'Cancelar evento')
         agenda_response = self.client.get(f'{reverse("agenda")}?anio=2026&mes=12')
         self.assertContains(agenda_response, self.cliente.nombre)
 
@@ -796,7 +877,10 @@ class CotizacionCierreTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(response.url.startswith(reverse('cotizaciones')))
+        self.assertEqual(
+            response.url,
+            reverse('detalle_cotizacion', args=[self.cotizacion.id]),
+        )
         self.cotizacion.refresh_from_db()
         self.assertEqual(self.cotizacion.estado_cotizacion, 'RECHAZADA')
         self.assertEqual(self.cotizacion.motivo_cierre, 'No tenemos disponibilidad')
@@ -840,7 +924,10 @@ class CotizacionCierreTests(TestCase):
 
         datos['resolucion_abonos'] = 'Coordinar devolución con el cliente'
         response = self.client.post(url, datos)
-        self.assertRedirects(response, reverse('cotizaciones'))
+        self.assertRedirects(
+            response,
+            reverse('detalle_cotizacion', args=[self.cotizacion.id]),
+        )
         self.cotizacion.refresh_from_db()
         evento.refresh_from_db()
         self.assertEqual(self.cotizacion.estado_cotizacion, 'CANCELADA')

@@ -17,6 +17,11 @@ urlpatterns = [
 
     path('cotizaciones/', views_cotizador.vista_cotizaciones, name='cotizaciones'),
     path('cotizaciones/nueva/', views_cotizador.crear_cotizacion, name='crear_cotizacion'),
+    path(
+        'cotizaciones/<int:cotizacion_id>/',
+        views_cotizador.detalle_cotizacion,
+        name='detalle_cotizacion',
+    ),
     path('cotizaciones/<int:cotizacion_id>/editar/', views_cotizador.editar_cotizacion, name='editar_cotizacion'),
     path(
         'cotizaciones/<int:cotizacion_id>/cerrar/',

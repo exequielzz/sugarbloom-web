@@ -5,6 +5,7 @@
   <div>
     <small style="color:var(--primary); font-weight:700;">GESTIÓN COMERCIAL</small>
     <h1 style="margin:4px 0 0; font-size:26px;">Cotizaciones SugarBloom</h1>
+    <p class="quote-list-hint">Selecciona una fila para ver el detalle y sus acciones.</p>
   </div>
   {% if puede_editar %}
     <button type="button" class="btn btn-primary" onclick="abrirModal()">+ Nueva cotización</button>
@@ -42,12 +43,17 @@
         <th>Entrega</th>
         <th>Total</th>
         <th>Estado</th>
-        <th>Acciones</th>
       </tr>
     </thead>
     <tbody>
       {% for c in cotizaciones %}
-      <tr>
+      <tr
+        class="quote-row-selectable"
+        tabindex="0"
+        data-detail-url="{% url 'detalle_cotizacion' c.id %}"
+        aria-label="Abrir cotización {{ c.codigo }} de {{ c.cliente.nombre }}"
+        title="Abrir detalle de la cotización"
+      >
         <td data-label="Cotización">
           <strong class="quote-code">{{ c.codigo }}</strong>
           <small class="quote-meta">Emitida {{ c.fecha_emision|date:"d M Y" }}</small>
@@ -78,66 +84,10 @@
             </small>
           {% endif %}
         </td>
-        <td data-label="Acciones">
-          {% if c.estado_cotizacion == 'PENDIENTE' %}
-            {% if puede_editar %}
-              <div class="quote-actions">
-                <a href="{% url 'editar_cotizacion' c.id %}" class="btn btn-secondary">Editar</a>
-                <details>
-                  <summary class="btn btn-secondary">Rechazar</summary>
-                  <form method="post" action="{% url 'cerrar_cotizacion' c.id %}">
-                    {% csrf_token %}
-                    <input type="hidden" name="accion" value="RECHAZAR">
-                    <label>Motivo del rechazo *</label>
-                    <textarea name="motivo" maxlength="500" required></textarea>
-                    <button type="submit" class="btn btn-secondary">Confirmar rechazo</button>
-                  </form>
-                </details>
-              </div>
-            {% else %}
-              <span style="color:var(--muted); font-size:12px;">En espera</span>
-            {% endif %}
-          {% elif c.evento %}
-            <div class="quote-actions">
-              <a href="{% url 'agenda' %}?anio={{ c.evento.fecha_evento|date:'Y' }}&amp;mes={{ c.evento.fecha_evento|date:'n' }}" class="btn btn-secondary">Ver Agenda</a>
-              <a href="{% url 'detalle_evento' c.evento.id %}" class="btn btn-secondary">Ver abonos</a>
-              {% if puede_editar and c.estado_cotizacion == 'APROBADA' %}
-                <a href="{% url 'modificar_pedido_evento' c.evento.id %}" class="btn btn-primary quote-action-full">Modificar pedido</a>
-                <details>
-                  <summary class="btn btn-secondary">Cancelar evento</summary>
-                  <form method="post" action="{% url 'cerrar_cotizacion' c.id %}" onsubmit="return confirm('¿Confirmas cancelar este evento?');">
-                    {% csrf_token %}
-                    <input type="hidden" name="accion" value="CANCELAR">
-                    <label>Motivo de cancelación *</label>
-                    <textarea name="motivo" maxlength="500" required></textarea>
-                    {% if c.evento.total_abonado %}
-                      <div class="alert alert-warning">
-                        Hay {{ c.evento.total_abonado|clp }} en abonos. No se borrarán ni reembolsarán automáticamente.
-                      </div>
-                      <label>Plan de resolución de abonos *</label>
-                      <textarea name="resolucion_abonos" required></textarea>
-                      <label>
-                        <input type="checkbox" name="confirmar_abonos" value="si" required>
-                        Confirmo que revisaré la resolución de estos abonos.
-                      </label>
-                    {% endif %}
-                    <button type="submit" class="btn btn-secondary">Confirmar cancelación</button>
-                  </form>
-                </details>
-              {% endif %}
-            </div>
-          {% else %}
-            {% if c.motivo_cierre %}
-              Cierre registrado
-            {% else %}
-              —
-            {% endif %}
-          {% endif %}
-        </td>
       </tr>
       {% empty %}
       <tr class="cotizaciones-empty">
-        <td colspan="6">
+        <td colspan="5">
           {% if busqueda or estado_seleccionado != 'todas' %}
             No encontramos cotizaciones con esos filtros.
           {% else %}
@@ -273,7 +223,7 @@
       </div>
 
       <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-secondary" onclick="copiarWhatsApp()">📋 Copiar para WhatsApp</button>
+        <button type="button" class="btn btn-secondary" onclick="copiarWhatsApp()">📋 Copiar detalle para WhatsApp</button>
         <div style="display:flex; gap:10px;">
           <button type="submit" name="accion" value="pendiente" class="btn btn-amber">Guardar Pendiente</button>
           <button type="submit" name="accion" value="aprobar" class="btn btn-primary">✓ Aprobar y Agendar</button>
@@ -479,6 +429,7 @@ function crearFilaProducto(id, nombre, precio, cantidad) {
   const fila = document.createElement('div');
   fila.className = 'item-row';
   fila.dataset.menuId = id;
+  fila.dataset.productName = nombre;
   fila.dataset.unitPrice = precio;
 
   const descripcion = document.createElement('span');
@@ -649,15 +600,75 @@ document.querySelector('#form-editar-cotizacion [aria-invalid="true"]').focus();
 {% endif %}
 {% endif %}
 
-function copiarWhatsApp() {
-  const cli = document.getElementById('cli-nombre').value || 'Cliente';
-  const fecha = document.getElementById('cli-fecha').value || 'por confirmar';
-  const total = document.getElementById('ui-total').innerText;
-  const abono = document.getElementById('ui-abono').innerText;
-  const msg = `Hola ${cli} 👋, te comparto tu cotización *SugarBloom* para el evento del *${fecha}*:\n• Total: *${total}*\n• Abono reserva (50%): *${abono}*\nQuedamos atentos para agendar tu fecha.`;
-  navigator.clipboard.writeText(msg);
-  alert('Resumen copiado listo para pegar en WhatsApp.');
+async function copiarWhatsApp() {
+  const form = document.getElementById('form-cotizacion');
+  const nombre = form.querySelector('[name="nombre"]').value.trim();
+  const fecha = form.querySelector('[name="fecha_evento"]').value;
+  const hora = form.querySelector('[name="hora_entrega"]').value;
+  const direccion = form.querySelector('[name="direccion"]').value.trim();
+  const filasProductos = Array.from(form.querySelectorAll('.item-row'));
+
+  if (!nombre || !fecha || !direccion || filasProductos.length === 0) {
+    alert('Completa el nombre, fecha, dirección y agrega productos antes de copiar la cotización.');
+    return;
+  }
+
+  const productos = filasProductos.map(fila => {
+    const cantidad = Number(fila.querySelector('[data-role="item-quantity"]').value);
+    const precioUnitario = Number(fila.dataset.unitPrice);
+    return {
+      cantidad,
+      precioUnitario,
+      nombre: fila.dataset.productName,
+      subtotal: cantidad * precioUnitario,
+    };
+  });
+  if (productos.some(producto =>
+    !Number.isInteger(producto.cantidad)
+    || producto.cantidad < 1
+    || producto.cantidad > 99
+    || !Number.isFinite(producto.precioUnitario)
+    || !producto.nombre
+  )) {
+    alert('Revisa las cantidades y productos antes de copiar la cotización.');
+    return;
+  }
+  const subtotal = productos.reduce((total, producto) => total + producto.subtotal, 0);
+  const esEmpresa = form.querySelector('[name="tipo_cliente"]').value === 'EMPRESA';
+  const iva = esEmpresa ? Math.round(subtotal * 0.19) : 0;
+  await copiarCotizacionWhatsApp({
+    nombre,
+    tipo_cliente: esEmpresa ? 'EMPRESA' : 'PARTICULAR',
+    estado: 'PENDIENTE',
+    fecha,
+    hora,
+    direccion,
+    productos: productos.map(producto => ({
+      ...producto,
+      precio_unitario: producto.precioUnitario,
+    })),
+    subtotal,
+    iva,
+    total: subtotal + iva,
+  });
 }
 </script>
 {% endif %}
+<script>
+  document.querySelectorAll('.quote-row-selectable').forEach(row => {
+    row.addEventListener('click', event => {
+      if (event.target instanceof Element && event.target.closest('a, button, input, textarea, select, summary, form, label')) {
+        return;
+      }
+      window.location.assign(row.dataset.detailUrl);
+    });
+
+    row.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.target === row) {
+        event.preventDefault();
+        window.location.assign(row.dataset.detailUrl);
+      }
+    });
+  });
+</script>
 {% endblock %}

@@ -1,0 +1,202 @@
+{% extends 'base.html' %}
+{% load catalogo_filters %}
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:18px;">
+  <div>
+    <small style="color:var(--primary); font-weight:700;">DETALLE DE COTIZACIÓN</small>
+    <h1 style="margin:4px 0 0;">{{ cotizacion.codigo }}</h1>
+  </div>
+  <div class="cotizacion-detalle-acciones">
+    <a href="{% url 'cotizaciones' %}" class="btn btn-secondary">Volver a cotizaciones</a>
+    {% if cotizacion.estado_cotizacion == 'PENDIENTE' and puede_editar %}
+      <a href="{% url 'editar_cotizacion' cotizacion.id %}" class="btn btn-primary">Editar cotización</a>
+      <details class="cotizacion-acciones-extra">
+        <summary class="btn btn-danger">Rechazar</summary>
+        <div class="cotizacion-acciones-panel">
+          <form method="post" action="{% url 'cerrar_cotizacion' cotizacion.id %}" onsubmit="return confirm('¿Confirmas rechazar esta cotización?');">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="RECHAZAR">
+            <label for="motivo-rechazo">Motivo del rechazo *</label>
+            <textarea id="motivo-rechazo" name="motivo" maxlength="500" required></textarea>
+            <button type="submit" class="btn btn-danger">Confirmar rechazo</button>
+          </form>
+        </div>
+      </details>
+    {% elif cotizacion.estado_cotizacion == 'APROBADA' and evento %}
+      {% if puede_editar %}
+        <a href="{% url 'modificar_pedido_evento' evento.id %}" class="btn btn-primary">Modificar pedido</a>
+      {% endif %}
+      <details class="cotizacion-acciones-extra">
+        <summary class="btn btn-secondary">Más acciones</summary>
+        <div class="cotizacion-acciones-panel">
+          <a href="{% url 'agenda' %}?anio={{ evento.fecha_evento|date:'Y' }}&amp;mes={{ evento.fecha_evento|date:'n' }}" class="btn btn-secondary">Ver en agenda</a>
+          <a href="{% url 'detalle_evento' evento.id %}" class="btn btn-secondary">Ver abonos</a>
+          {% if puede_editar %}
+            <form method="post" action="{% url 'cerrar_cotizacion' cotizacion.id %}" onsubmit="return confirm('¿Confirmas cancelar este evento?');">
+              {% csrf_token %}
+              <input type="hidden" name="accion" value="CANCELAR">
+              <label for="motivo-cancelacion">Motivo de cancelación *</label>
+              <textarea id="motivo-cancelacion" name="motivo" maxlength="500" required></textarea>
+              {% if evento.total_abonado %}
+                <div class="alert alert-warning">
+                  Hay {{ evento.total_abonado|clp }} en abonos. No se borrarán ni reembolsarán automáticamente.
+                </div>
+                <label for="resolucion-abonos">Plan de resolución de abonos *</label>
+                <textarea id="resolucion-abonos" name="resolucion_abonos" required></textarea>
+                <label class="confirmar-abonos">
+                  <input type="checkbox" name="confirmar_abonos" value="si" required>
+                  Confirmo que revisaré la resolución de estos abonos.
+                </label>
+              {% endif %}
+              <button type="submit" class="btn btn-danger">Cancelar evento</button>
+            </form>
+          {% endif %}
+        </div>
+      </details>
+    {% endif %}
+    {% if puede_copiar_whatsapp %}
+      <button
+        type="button"
+        class="btn btn-primary"
+        onclick="copiarCotizacionWhatsApp(JSON.parse(document.getElementById('whatsapp-cotizacion').textContent))"
+      >
+        Copiar detalle para WhatsApp
+      </button>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+  <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
+    <div>
+      <h2 style="margin:0 0 4px;">{{ cotizacion.cliente.nombre }}</h2>
+      <span>{{ cotizacion.cliente.get_tipo_cliente_display }}</span>
+    </div>
+    <span class="pill status-pill {% if cotizacion.estado_cotizacion == 'APROBADA' %}pill-ok{% elif cotizacion.estado_cotizacion == 'CANCELADA' %}pill-danger{% else %}pill-amber{% endif %}" {% if cotizacion.estado_cotizacion == 'CANCELADA' %}style="background-color:#FCE8E6; color:#C5221F;"{% endif %}>
+      {{ cotizacion.get_estado_cotizacion_display }}
+    </span>
+  </div>
+
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:16px;">
+    <div><strong>WhatsApp:</strong> {{ cotizacion.cliente.telefono|default:"—" }}</div>
+    <div><strong>Correo:</strong> {{ cotizacion.cliente.correo|default:"—" }}</div>
+    <div><strong>Emitida:</strong> {{ cotizacion.fecha_emision|date:"d/m/Y" }}</div>
+  </div>
+</div>
+
+{% if cotizacion.motivo_cierre %}
+  <div class="alert {% if cotizacion.estado_cotizacion == 'CANCELADA' %}alert-error{% else %}alert-warning{% endif %}" style="margin-bottom:16px;">
+    <strong>Motivo del cierre:</strong> {{ cotizacion.motivo_cierre }}
+    {% if cotizacion.fecha_cierre %}
+      <br><strong>Fecha:</strong> {{ cotizacion.fecha_cierre|date:"d/m/Y H:i" }}
+    {% endif %}
+    {% if cotizacion.usuario_cierre %}
+      <br><strong>Gestionado por:</strong> {{ cotizacion.usuario_cierre.get_full_name|default:cotizacion.usuario_cierre.username }}
+    {% endif %}
+    {% if cotizacion.resolucion_abonos %}
+      <br><strong>Resolución de abonos:</strong> {{ cotizacion.resolucion_abonos|linebreaksbr }}
+    {% endif %}
+  </div>
+{% endif %}
+
+<div class="card" style="margin-bottom:16px;">
+  <h2 style="margin-top:0;">Entrega</h2>
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+    <div><strong>Fecha:</strong> {{ fecha_entrega|date:"d/m/Y"|default:"Por confirmar" }}</div>
+    <div><strong>Hora:</strong> {% if hora_entrega %}{{ hora_entrega|time:"H:i" }}{% else %}Por confirmar{% endif %}</div>
+    <div><strong>Dirección:</strong> {{ direccion_entrega|default:"Por confirmar" }}</div>
+  </div>
+  {% if evento.observaciones or cotizacion.observaciones %}
+    <div style="background:#FAF5F7; padding:12px; border-radius:10px; margin-top:14px;">
+      <strong>Observaciones logísticas:</strong>
+      {{ evento.observaciones|default:cotizacion.observaciones|linebreaksbr }}
+    </div>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+  <h2 style="margin-top:0;">Productos</h2>
+  <div class="cotizaciones-table-wrapper">
+    <table class="tabla-datos">
+      <thead>
+        <tr><th>Producto</th><th>Cantidad</th><th>Precio unitario</th><th>Subtotal</th></tr>
+      </thead>
+      <tbody>
+        {% for detalle in detalles %}
+          <tr>
+            <td>{{ detalle.nombre_producto_aplicado|default:detalle.menu.nombre_producto }}</td>
+            <td>{{ detalle.cantidad_raciones }}</td>
+            <td>{{ detalle.precio_unitario_aplicado|clp }}</td>
+            <td><strong>{{ detalle.subtotal|clp }}</strong></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div style="max-width:360px; margin:16px 0 0 auto;">
+    <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+      <span>Subtotal:</span><strong>{{ cotizacion.subtotal|clp }}</strong>
+    </div>
+    {% if cotizacion.cliente.tipo_cliente == 'EMPRESA' %}
+      <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+        <span>IVA (19%):</span><strong>{{ cotizacion.iva|clp }}</strong>
+      </div>
+    {% endif %}
+    <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;">
+    <div style="display:flex; justify-content:space-between; font-size:18px; color:var(--primary);">
+      <strong>Total:</strong><strong>{{ cotizacion.monto_total|clp }}</strong>
+    </div>
+  </div>
+</div>
+
+{% if evento %}
+  <div class="card" style="margin-bottom:16px;">
+    <h2 style="margin-top:0;">Abonos y saldo</h2>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; margin-bottom:12px;">
+      <div><strong>Total abonado:</strong> {{ total_abonado|clp }}</div>
+      <div><strong>Saldo pendiente:</strong> {{ saldo_pendiente|clp }}</div>
+      {% if evento.excedente_abonos %}
+        <div><strong>Excedente:</strong> {{ evento.excedente_abonos|clp }}</div>
+      {% endif %}
+    </div>
+    {% if evento.pagos.all %}
+      <div class="cotizaciones-table-wrapper">
+        <table class="tabla-datos">
+          <thead><tr><th>Fecha</th><th>Método</th><th>Monto</th></tr></thead>
+          <tbody>
+            {% for pago in evento.pagos.all %}
+              <tr>
+                <td>{{ pago.fecha_pago|date:"d/m/Y" }}</td>
+                <td>{{ pago.get_metodo_pago_display }}</td>
+                <td><strong>{{ pago.monto_abonado|clp }}</strong></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p style="color:var(--muted); margin-bottom:0;">No hay abonos registrados.</p>
+    {% endif %}
+  </div>
+{% endif %}
+
+{% if cotizacion.modificaciones.all %}
+  <div class="card">
+    <h2 style="margin-top:0;">Historial de modificaciones</h2>
+    {% for modificacion in cotizacion.modificaciones.all %}
+      <details style="border-top:1px solid var(--border); padding:12px 0;">
+        <summary style="cursor:pointer;">
+          {{ modificacion.creado_en|date:"d/m/Y H:i" }} ·
+          {{ modificacion.usuario.get_full_name|default:modificacion.usuario.username }} ·
+          {{ modificacion.total_anterior|clp }} → {{ modificacion.total_nuevo|clp }}
+        </summary>
+        <p><strong>Motivo:</strong> {{ modificacion.motivo }}</p>
+      </details>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% if puede_copiar_whatsapp %}
+  {{ whatsapp_datos|json_script:"whatsapp-cotizacion" }}
+{% endif %}
+{% endblock %}
