@@ -1,7 +1,10 @@
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db.models import Q
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .models import Menu
@@ -18,6 +21,7 @@ def vista_catalogo(request):
 
     busqueda = request.GET.get("q", "").strip()
     estado = request.GET.get("estado", "activos")
+    visibilidad = request.GET.get("visibilidad", "visibles")
 
     if busqueda:
         productos = productos.filter(
@@ -36,10 +40,19 @@ def vista_catalogo(request):
         estado = "activos"
         productos = productos.filter(estado_producto=True)
 
+    if visibilidad == "visibles":
+        productos = productos.filter(visible_en_catalogo=True)
+    elif visibilidad == "ocultos":
+        productos = productos.filter(visible_en_catalogo=False)
+    elif visibilidad != "todos":
+        visibilidad = "visibles"
+        productos = productos.filter(visible_en_catalogo=True)
+
     return render(request, "catalogo.html", {
         "productos": productos,
         "busqueda": busqueda,
         "estado_seleccionado": estado,
+        "visibilidad_seleccionada": visibilidad,
         "puede_editar": es_admin(request.user),
     })
 
@@ -126,3 +139,25 @@ def cambiar_estado_producto(request, menu_id):
     )
 
     return redirect("catalogo")
+
+
+@login_required
+@user_passes_test(es_admin, login_url="catalogo")
+@require_POST
+def cambiar_visibilidad_producto(request, menu_id):
+    producto = get_object_or_404(Menu, pk=menu_id)
+    producto.visible_en_catalogo = not producto.visible_en_catalogo
+    producto.save(update_fields=["visible_en_catalogo"])
+
+    estado_visibilidad = "visible" if producto.visible_en_catalogo else "oculto"
+    messages.success(
+        request,
+        f"'{producto.nombre_producto}' ahora está {estado_visibilidad} en el catálogo y cotizador.",
+    )
+
+    filtros = {
+        "q": request.POST.get("q", "").strip(),
+        "estado": request.POST.get("estado", "activos"),
+        "visibilidad": "visibles" if producto.visible_en_catalogo else "ocultos",
+    }
+    return redirect(f"{reverse('catalogo')}?{urlencode(filtros)}")

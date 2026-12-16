@@ -60,6 +60,24 @@
             </select>
         </div>
 
+        <div style="flex:1;">
+            <label>Visibilidad</label>
+            <select name="visibilidad">
+                <option value="visibles"
+                    {% if visibilidad_seleccionada == "visibles" %}selected{% endif %}>
+                    Visibles
+                </option>
+                <option value="ocultos"
+                    {% if visibilidad_seleccionada == "ocultos" %}selected{% endif %}>
+                    Ocultos
+                </option>
+                <option value="todos"
+                    {% if visibilidad_seleccionada == "todos" %}selected{% endif %}>
+                    Todos
+                </option>
+            </select>
+        </div>
+
         <div class="catalogo-filter-actions">
             <button type="submit" class="btn btn-primary">
                 Buscar
@@ -96,6 +114,7 @@
                     <th>Descripción</th>
                     <th>Precio</th>
                     <th>Estado</th>
+                    <th>Visibilidad</th>
 
                     {% if puede_editar %}
                         <th>Acciones</th>
@@ -154,6 +173,14 @@
                             {% endif %}
                         </td>
 
+                        <td>
+                            {% if p.visible_en_catalogo %}
+                                <span class="pill pill-ok">Visible</span>
+                            {% else %}
+                                <span class="pill pill-amber">Oculto</span>
+                            {% endif %}
+                        </td>
+
                         {% if puede_editar %}
                             <td>
                                 <div class="catalogo-acciones">
@@ -164,6 +191,26 @@
                                     >
                                         Editar
                                     </a>
+
+                                    <form
+                                        method="post"
+                                        action="{% url 'cambiar_visibilidad_producto' p.id %}"
+                                        onsubmit="return confirm('¿Deseas cambiar la visibilidad de este producto en el catálogo y cotizador?');"
+                                    >
+                                        {% csrf_token %}
+                                        <input type="hidden" name="q" value="{{ busqueda }}">
+                                        <input type="hidden" name="estado" value="{{ estado_seleccionado }}">
+                                        <input type="hidden" name="visibilidad" value="{{ visibilidad_seleccionada }}">
+                                        {% if p.visible_en_catalogo %}
+                                            <button type="submit" class="btn btn-secondary" aria-label="Ocultar {{ p.nombre_producto }}">
+                                                Ocultar
+                                            </button>
+                                        {% else %}
+                                            <button type="submit" class="btn btn-primary" aria-label="Mostrar {{ p.nombre_producto }}">
+                                                Mostrar
+                                            </button>
+                                        {% endif %}
+                                    </form>
 
                                     <form
                                         method="post"
@@ -200,7 +247,7 @@
 
                     <tr>
                         <td
-                            colspan="{% if puede_editar %}7{% else %}6{% endif %}"
+                            colspan="{% if puede_editar %}8{% else %}7{% endif %}"
                             style="text-align:center; color:var(--muted); padding:25px;"
                         >
                             No se encontraron productos.

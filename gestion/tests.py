@@ -626,6 +626,139 @@ class MenuPrecioMaximoTests(TestCase):
         self.assertEqual(producto.precio_unitario, 1_200_000)
 
 
+class MenuVisibilidadTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.admin = user_model.objects.create_user(
+            username='admin-visibilidad',
+            password='test-password',
+            is_staff=True,
+        )
+        self.client.force_login(self.admin)
+        self.producto_visible = Menu.objects.create(
+            nombre_producto='Producto visible',
+            precio_unitario=10000,
+        )
+        self.producto_oculto = Menu.objects.create(
+            nombre_producto='Producto oculto',
+            precio_unitario=12000,
+            visible_en_catalogo=False,
+        )
+
+    def test_catalog_filters_hidden_products_and_shows_toggle_actions(self):
+        response = self.client.get(reverse('catalogo'))
+
+        self.assertContains(response, self.producto_visible.nombre_producto)
+        self.assertNotContains(response, self.producto_oculto.nombre_producto)
+
+        response = self.client.get(
+            reverse('catalogo'),
+            {'visibilidad': 'ocultos'},
+        )
+        self.assertContains(response, self.producto_oculto.nombre_producto)
+        self.assertContains(response, 'Mostrar')
+
+    def test_visibility_toggle_does_not_change_active_status(self):
+        response = self.client.post(
+            reverse('cambiar_visibilidad_producto', args=[self.producto_visible.id]),
+            {'visibilidad': 'visibles', 'estado': 'activos'},
+            follow=True,
+        )
+
+        self.producto_visible.refresh_from_db()
+        self.assertFalse(self.producto_visible.visible_en_catalogo)
+        self.assertTrue(self.producto_visible.estado_producto)
+        self.assertIn('visibilidad=ocultos', response.redirect_chain[0][0])
+        self.assertContains(response, 'ahora está oculto en el catálogo y cotizador.')
+
+        response = self.client.post(
+            reverse('cambiar_visibilidad_producto', args=[self.producto_visible.id]),
+            {'visibilidad': 'ocultos', 'estado': 'activos'},
+            follow=True,
+        )
+        self.producto_visible.refresh_from_db()
+        self.assertTrue(self.producto_visible.visible_en_catalogo)
+        self.assertTrue(self.producto_visible.estado_producto)
+        self.assertIn('visibilidad=visibles', response.redirect_chain[0][0])
+        self.assertContains(response, 'ahora está visible en el catálogo y cotizador.')
+
+    def test_hidden_product_cannot_be_added_to_a_new_quote(self):
+        response = self.client.get(reverse('cotizaciones'))
+        self.assertNotContains(response, self.producto_oculto.nombre_producto)
+
+        response = self.client.post(
+            reverse('crear_cotizacion'),
+            {
+                'nombre': 'Cliente nuevo',
+                'telefono': '987654321',
+                'correo': '',
+                'fecha_evento': '2026-12-25',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle Nueva 456',
+                'observaciones': '',
+                'menu_id[]': [str(self.producto_oculto.id)],
+                'cantidad[]': ['2'],
+            },
+            follow=True,
+        )
+
+        self.assertContains(response, 'Uno de los productos ya no está disponible para cotizar.')
+        self.assertEqual(Cotizacion.objects.count(), 0)
+
+    def test_existing_hidden_quote_item_remains_editable_but_other_hidden_items_do_not(self):
+        producto_oculto_nuevo = Menu.objects.create(
+            nombre_producto='Otro producto oculto',
+            precio_unitario=9000,
+            visible_en_catalogo=False,
+        )
+        cliente = Cliente.objects.create(
+            nombre='Cliente con producto oculto',
+            telefono='987654321',
+        )
+        cotizacion = Cotizacion.objects.create(
+            codigo='COT-2026-150',
+            cliente=cliente,
+            estado_cotizacion='PENDIENTE',
+            fecha_evento='2026-12-25',
+            hora_entrega='17:30',
+            direccion_entrega='Calle Nueva 456',
+        )
+        Detalle.objects.create(
+            cotizacion=cotizacion,
+            menu=self.producto_oculto,
+            cantidad_raciones=2,
+            precio_unitario_aplicado=12000,
+            subtotal=24000,
+        )
+
+        response = self.client.get(
+            reverse('editar_cotizacion', args=[cotizacion.id])
+        )
+        self.assertContains(response, self.producto_oculto.nombre_producto)
+        self.assertContains(response, self.producto_visible.nombre_producto)
+        self.assertNotContains(response, producto_oculto_nuevo.nombre_producto)
+
+        response = self.client.post(
+            reverse('editar_cotizacion', args=[cotizacion.id]),
+            {
+                'nombre': cliente.nombre,
+                'telefono': cliente.telefono,
+                'correo': '',
+                'fecha_evento': '2026-12-25',
+                'hora_entrega': '17:30',
+                'direccion': 'Calle Nueva 456',
+                'observaciones': '',
+                'menu_id[]': [str(producto_oculto_nuevo.id)],
+                'cantidad[]': ['1'],
+            },
+            follow=True,
+        )
+
+        self.assertContains(response, 'Uno de los productos ya no está disponible para cotizar.')
+        cotizacion.refresh_from_db()
+        self.assertEqual(cotizacion.detalles.get().menu_id, self.producto_oculto.id)
+
+
 class CotizacionCierreTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
@@ -935,6 +1068,30 @@ class PedidoAprobadoModificacionTests(TestCase):
         self.evento.refresh_from_db()
         self.assertEqual(str(self.evento.fecha_evento), '2026-12-20')
         self.assertEqual(self.cotizacion.detalles.get().cantidad_raciones, 2)
+
+    def test_hidden_product_cannot_be_added_to_an_approved_order(self):
+        producto_oculto = Menu.objects.create(
+            nombre_producto='Producto oculto para pedido',
+            precio_unitario=9000,
+            visible_en_catalogo=False,
+        )
+        response = self.client.get(
+            reverse('modificar_pedido_evento', args=[self.evento.id])
+        )
+        self.assertNotContains(response, producto_oculto.nombre_producto)
+
+        response = self.client.post(
+            reverse('modificar_pedido_evento', args=[self.evento.id]),
+            self._datos_modificacion(
+                [str(producto_oculto.id)],
+                ['1'],
+            ),
+            follow=True,
+        )
+
+        self.assertContains(response, 'Uno de los productos ya no está disponible.')
+        self.assertEqual(ModificacionCotizacion.objects.count(), 0)
+        self.assertEqual(self.cotizacion.detalles.get().menu_id, self.producto.id)
 
     def test_approved_order_under_48_hours_requires_confirmation_but_can_continue(self):
         fecha_entrega = timezone.localtime(timezone.now()) + timedelta(hours=24)

@@ -103,10 +103,13 @@ def _render_vista_cotizaciones(
     else:
         estado = 'todas'
 
-    productos = Menu.objects.filter(estado_producto=True)
+    productos = Menu.objects.filter(
+        estado_producto=True,
+        visible_en_catalogo=True,
+    )
     if cotizacion_edicion:
         productos = Menu.objects.filter(
-            Q(estado_producto=True)
+            Q(estado_producto=True, visible_en_catalogo=True)
             | Q(pk__in=cotizacion_edicion.detalles.values('menu_id'))
         ).distinct()
 
@@ -274,7 +277,15 @@ def crear_cotizacion(request):
             if cant > Detalle.MAX_CANTIDAD_PRODUCTO:
                 messages.error(request, 'La cantidad máxima por producto es 99.')
                 return redirect('cotizaciones')
-            producto = get_object_or_404(Menu, id=m_id)
+            producto_id = int(m_id)
+            producto = Menu.objects.filter(
+                id=producto_id,
+                estado_producto=True,
+                visible_en_catalogo=True,
+            ).first()
+            if producto is None:
+                messages.error(request, 'Uno de los productos ya no está disponible para cotizar.')
+                return redirect('cotizaciones')
             productos_por_id[producto.id] = producto
             nueva_cantidad = (
                 cantidades_por_producto.get(producto.id, 0) + cant
@@ -432,6 +443,10 @@ def editar_cotizacion(request, cotizacion_id):
         )
         return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
 
+    productos_permitidos = Menu.objects.filter(
+        Q(estado_producto=True, visible_en_catalogo=True)
+        | Q(pk__in=cotizacion.detalles.values('menu_id'))
+    )
     cantidades_por_producto = {}
     productos_por_id = {}
     for menu_id, cantidad_str in zip(menu_ids, cantidades):
@@ -443,7 +458,11 @@ def editar_cotizacion(request, cotizacion_id):
             if cantidad > Detalle.MAX_CANTIDAD_PRODUCTO:
                 messages.error(request, 'La cantidad máxima por producto es 99.')
                 return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
-            producto = get_object_or_404(Menu, id=menu_id)
+            producto_id = int(menu_id)
+            producto = productos_permitidos.filter(id=producto_id).first()
+            if producto is None:
+                messages.error(request, 'Uno de los productos ya no está disponible para cotizar.')
+                return redirect('editar_cotizacion', cotizacion_id=cotizacion.id)
             productos_por_id[producto.id] = producto
             nueva_cantidad = (
                 cantidades_por_producto.get(producto.id, 0) + cantidad
@@ -574,7 +593,7 @@ def _render_modificacion_pedido(request, evento, form_values=None, items=None):
         for detalle in evento.cotizacion.detalles.order_by('id')
     }
     productos = Menu.objects.filter(
-        Q(estado_producto=True)
+        Q(estado_producto=True, visible_en_catalogo=True)
         | Q(pk__in=evento.cotizacion.detalles.values('menu_id'))
     ).distinct().order_by('nombre_producto')
     for producto in productos:
@@ -678,7 +697,8 @@ def modificar_pedido_evento(request, evento_id):
     productos_disponibles = {
         producto.id: producto
         for producto in Menu.objects.filter(
-            Q(estado_producto=True) | Q(pk__in=productos_existentes)
+            Q(estado_producto=True, visible_en_catalogo=True)
+            | Q(pk__in=productos_existentes)
         )
     }
     cantidades_por_producto = {}
