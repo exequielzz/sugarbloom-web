@@ -55,7 +55,10 @@
               <span style="color:var(--muted); font-size:12px;">En espera</span>
             {% endif %}
           {% elif c.evento %}
-            <a href="{% url 'detalle_evento' c.evento.id %}" class="btn btn-secondary" style="padding:5px 10px; font-size:12px;">Ver en Agenda</a>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              <a href="{% url 'agenda' %}?anio={{ c.evento.fecha_evento|date:'Y' }}&amp;mes={{ c.evento.fecha_evento|date:'n' }}" class="btn btn-secondary" style="padding:5px 10px; font-size:12px;">Ver en Agenda</a>
+              <a href="{% url 'detalle_evento' c.evento.id %}" class="btn btn-secondary" style="padding:5px 10px; font-size:12px;">Ver detalle y abonos</a>
+            </div>
           {% else %}
             —
           {% endif %}

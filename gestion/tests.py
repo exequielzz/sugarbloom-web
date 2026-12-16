@@ -104,6 +104,28 @@ class CotizacionEdicionTests(TestCase):
         self.assertContains(response, 'Fecha de entrega')
         self.assertContains(response, '24 de diciembre de 2026')
 
+    def test_approved_quote_has_separate_agenda_and_payment_links(self):
+        self.cotizacion.estado_cotizacion = 'APROBADA'
+        self.cotizacion.save(update_fields=['estado_cotizacion'])
+        evento = Evento.objects.create(
+            cotizacion=self.cotizacion,
+            fecha_evento='2026-12-24',
+            hora_entrega='18:00',
+            direccion_entrega='Dirección de prueba',
+        )
+
+        response = self.client.get(reverse('cotizaciones'))
+        html = response.content.decode()
+
+        self.assertIn('href="/?anio=2026&amp;mes=12"', html)
+        self.assertIn(
+            f'href="{reverse("detalle_evento", args=[evento.id])}"',
+            html,
+        )
+        self.assertContains(response, 'Ver detalle y abonos')
+        agenda_response = self.client.get(f'{reverse("agenda")}?anio=2026&mes=12')
+        self.assertContains(agenda_response, self.cliente.nombre)
+
     def test_edit_updates_quote_and_preserves_historical_price(self):
         response = self.client.post(
             reverse('editar_cotizacion', args=[self.cotizacion.id]),
