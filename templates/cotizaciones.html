@@ -114,13 +114,13 @@
       <div class="form-grid">
         <div>
           <label>Nombre del Cliente *</label>
-          <input type="text" name="nombre" id="cli-nombre" maxlength="100" value="{{ form_data.nombre }}" placeholder="Ej: Minera Taltal SpA" required aria-invalid="{% if field_errors.nombre %}true{% else %}false{% endif %}" {% if field_errors.nombre %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+          <input type="text" name="nombre" id="cli-nombre" maxlength="100" value="{{ form_data.nombre }}" placeholder="Ej.: María González" required aria-invalid="{% if field_errors.nombre %}true{% else %}false{% endif %}" {% if field_errors.nombre %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
           {% if field_errors.nombre %}
             <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.nombre }}</div>
           {% endif %}
         </div>
         <div>
-          <label for="cli-telefono">WhatsApp</label>
+          <label for="cli-telefono">Telefono</label>
           <input type="text" name="telefono" id="cli-telefono" maxlength="20" value="{{ form_data.telefono }}" placeholder="+56 9 8765 4321" aria-invalid="{% if field_errors.telefono or field_errors.contacto %}true{% else %}false{% endif %}" {% if field_errors.telefono or field_errors.contacto %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
           {% if field_errors.telefono %}
             <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.telefono }}</div>
@@ -164,15 +164,15 @@
 
       <div style="margin-bottom:14px;">
         <label>Dirección de Entrega *</label>
-        <input type="text" name="direccion" maxlength="150" value="{{ form_data.direccion }}" placeholder="Calle Prat 450, Taltal" required aria-invalid="{% if field_errors.direccion %}true{% else %}false{% endif %}" {% if field_errors.direccion %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+        <input type="text" name="direccion" maxlength="150" value="{{ form_data.direccion }}" placeholder="Calle Prat 450" required aria-invalid="{% if field_errors.direccion %}true{% else %}false{% endif %}" {% if field_errors.direccion %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
         {% if field_errors.direccion %}
           <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.direccion }}</div>
         {% endif %}
       </div>
 
       <div style="margin-bottom:16px;">
-        <label>Observaciones Logísticas</label>
-        <input type="text" name="observaciones" maxlength="300" value="{{ form_data.observaciones }}" placeholder="Ej: Montaje salón principal" aria-invalid="{% if field_errors.observaciones %}true{% else %}false{% endif %}" {% if field_errors.observaciones %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
+        <label>Observaciones</label>
+        <input type="text" name="observaciones" maxlength="300" value="{{ form_data.observaciones }}" placeholder="Ej: Avisar al llegar y dejar el pedido en recepción" aria-invalid="{% if field_errors.observaciones %}true{% else %}false{% endif %}" {% if field_errors.observaciones %}style="border-color:#B42318; background:#FFF5F5;"{% endif %}>
         {% if field_errors.observaciones %}
           <div role="alert" style="margin-top:7px; padding:9px 11px; border:1px solid #F3B7B2; border-radius:8px; background:#FFF0EF; color:#A12622; font-size:13px; font-weight:700;">{{ field_errors.observaciones }}</div>
         {% endif %}
