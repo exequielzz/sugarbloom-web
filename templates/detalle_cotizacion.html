@@ -29,27 +29,34 @@
       <details class="cotizacion-acciones-extra">
         <summary class="btn btn-secondary">Más acciones</summary>
         <div class="cotizacion-acciones-panel">
-          <a href="{% url 'agenda' %}?anio={{ evento.fecha_evento|date:'Y' }}&amp;mes={{ evento.fecha_evento|date:'n' }}" class="btn btn-secondary">Ver en agenda</a>
-          <a href="{% url 'detalle_evento' evento.id %}" class="btn btn-secondary">Ver abonos</a>
+          <a href="{% url 'agenda' %}?anio={{ evento.fecha_evento|date:'Y' }}&amp;mes={{ evento.fecha_evento|date:'n' }}" class="btn btn-secondary cotizacion-accion-enlace">
+            <span>Ver en agenda</span><span aria-hidden="true">→</span>
+          </a>
+          <a href="{% url 'detalle_evento' evento.id %}" class="btn btn-secondary cotizacion-accion-enlace">
+            <span>Ver abonos</span><span aria-hidden="true">→</span>
+          </a>
           {% if puede_editar %}
-            <form method="post" action="{% url 'cerrar_cotizacion' cotizacion.id %}" onsubmit="return confirm('¿Confirmas cancelar este evento?');">
-              {% csrf_token %}
-              <input type="hidden" name="accion" value="CANCELAR">
-              <label for="motivo-cancelacion">Motivo de cancelación *</label>
-              <textarea id="motivo-cancelacion" name="motivo" maxlength="500" required></textarea>
-              {% if evento.total_abonado %}
-                <div class="alert alert-warning">
-                  Hay {{ evento.total_abonado|clp }} en abonos. No se borrarán ni reembolsarán automáticamente.
-                </div>
-                <label for="resolucion-abonos">Plan de resolución de abonos *</label>
-                <textarea id="resolucion-abonos" name="resolucion_abonos" required></textarea>
-                <label class="confirmar-abonos">
-                  <input type="checkbox" name="confirmar_abonos" value="si" required>
-                  Confirmo que revisaré la resolución de estos abonos.
-                </label>
-              {% endif %}
-              <button type="submit" class="btn btn-danger">Cancelar evento</button>
-            </form>
+            <details class="cotizacion-cancelacion">
+              <summary class="btn btn-danger">Cancelar evento</summary>
+              <form method="post" action="{% url 'cerrar_cotizacion' cotizacion.id %}" onsubmit="return confirm('¿Confirmas cancelar este evento?');">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="CANCELAR">
+                <label for="motivo-cancelacion">Motivo de cancelación *</label>
+                <textarea id="motivo-cancelacion" name="motivo" maxlength="500" required></textarea>
+                {% if evento.total_abonado %}
+                  <div class="alert alert-warning">
+                    Hay {{ evento.total_abonado|clp }} en abonos. No se borrarán ni reembolsarán automáticamente.
+                  </div>
+                  <label for="resolucion-abonos">Plan de resolución de abonos *</label>
+                  <textarea id="resolucion-abonos" name="resolucion_abonos" required></textarea>
+                  <label class="confirmar-abonos">
+                    <input type="checkbox" name="confirmar_abonos" value="si" required>
+                    Confirmo que revisaré la resolución de estos abonos.
+                  </label>
+                {% endif %}
+                <button type="submit" class="btn btn-danger">Confirmar cancelación</button>
+              </form>
+            </details>
           {% endif %}
         </div>
       </details>

@@ -251,19 +251,49 @@ input:focus, select:focus { outline: 2px solid var(--primary-soft); border-color
 }
 .tabla-cotizaciones .quote-row-selectable:hover .quote-code { color: var(--primary); }
 .cotizacion-detalle-acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cotizacion-acciones-extra { position: relative; }
+.cotizacion-acciones-extra[open] { z-index: 20; }
 .cotizacion-acciones-extra > summary { cursor: pointer; list-style: none; }
 .cotizacion-acciones-extra > summary::-webkit-details-marker { display: none; }
 .cotizacion-acciones-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
   display: grid;
-  gap: 10px;
-  max-width: 480px;
-  margin-top: 8px;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--shadow);
 }
+.cotizacion-acciones-panel .cotizacion-accion-enlace {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  text-decoration: none;
+}
+.cotizacion-cancelacion {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.cotizacion-cancelacion > summary {
+  display: flex;
+  justify-content: center;
+  cursor: pointer;
+  list-style: none;
+}
+.cotizacion-cancelacion > summary::-webkit-details-marker { display: none; }
+.cotizacion-cancelacion form { margin-top: 10px; }
 .cotizacion-acciones-panel form { display: grid; gap: 10px; }
 .cotizacion-acciones-panel .alert { margin: 0; }
 .cotizacion-acciones-panel .confirmar-abonos { display: flex; align-items: flex-start; gap: 8px; }
@@ -473,6 +503,16 @@ input:focus, select:focus { outline: 2px solid var(--primary-soft); border-color
 
     .cotizaciones-filtro-acciones {
         justify-content: flex-start;
+    }
+
+    .cotizacion-detalle-acciones { width: 100%; align-items: flex-start; }
+    .cotizacion-acciones-extra[open] { flex-basis: 100%; }
+    .cotizacion-acciones-panel {
+        position: static;
+        width: 100%;
+        max-width: none;
+        max-height: 65vh;
+        margin-top: 8px;
     }
 
     .cotizaciones-table-wrapper { overflow: visible; }

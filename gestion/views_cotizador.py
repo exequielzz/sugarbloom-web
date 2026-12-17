@@ -401,7 +401,6 @@ def crear_cotizacion(request):
         observaciones=observaciones,
     )
 
-    # Guardar detalles congelando precio histórico (PI-02)
     for producto, cant in items_validos:
         Detalle.objects.create(
             cotizacion=cotizacion,
