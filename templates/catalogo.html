@@ -40,39 +40,21 @@
         </div>
 
         <div style="flex:1;">
-            <label>Estado</label>
+            <label>Disponibilidad</label>
 
             <select name="estado">
-                <option value="activos"
-                    {% if estado_seleccionado == "activos" %}selected{% endif %}>
-                    Activos
+                <option value="disponibles"
+                    {% if estado_seleccionado == "disponibles" %}selected{% endif %}>
+                    Disponibles
                 </option>
 
-                <option value="inactivos"
-                    {% if estado_seleccionado == "inactivos" %}selected{% endif %}>
-                    Inactivos
+                <option value="no_disponibles"
+                    {% if estado_seleccionado == "no_disponibles" %}selected{% endif %}>
+                    No disponibles
                 </option>
 
                 <option value="todos"
                     {% if estado_seleccionado == "todos" %}selected{% endif %}>
-                    Todos
-                </option>
-            </select>
-        </div>
-
-        <div style="flex:1;">
-            <label>Visibilidad</label>
-            <select name="visibilidad">
-                <option value="visibles"
-                    {% if visibilidad_seleccionada == "visibles" %}selected{% endif %}>
-                    Visibles
-                </option>
-                <option value="ocultos"
-                    {% if visibilidad_seleccionada == "ocultos" %}selected{% endif %}>
-                    Ocultos
-                </option>
-                <option value="todos"
-                    {% if visibilidad_seleccionada == "todos" %}selected{% endif %}>
                     Todos
                 </option>
             </select>
@@ -113,8 +95,7 @@
                     <th>Categoría</th>
                     <th>Descripción</th>
                     <th>Precio</th>
-                    <th>Estado</th>
-                    <th>Visibilidad</th>
+                    <th>Disponibilidad</th>
 
                     {% if puede_editar %}
                         <th>Acciones</th>
@@ -167,17 +148,9 @@
 
                         <td>
                             {% if p.estado_producto %}
-                                <span class="pill pill-ok">Activo</span>
+                                <span class="pill pill-ok">Disponible</span>
                             {% else %}
-                                <span class="pill pill-amber">Inactivo</span>
-                            {% endif %}
-                        </td>
-
-                        <td>
-                            {% if p.visible_en_catalogo %}
-                                <span class="pill pill-ok">Visible</span>
-                            {% else %}
-                                <span class="pill pill-amber">Oculto</span>
+                                <span class="pill pill-amber">No disponible</span>
                             {% endif %}
                         </td>
 
@@ -194,44 +167,26 @@
 
                                     <form
                                         method="post"
-                                        action="{% url 'cambiar_visibilidad_producto' p.id %}"
-                                        onsubmit="return confirm('¿Deseas cambiar la visibilidad de este producto en el catálogo y cotizador?');"
+                                        action="{% url 'cambiar_estado_producto' p.id %}"
+                                        onsubmit="return confirm('¿Deseas cambiar la disponibilidad de este producto?');"
                                     >
                                         {% csrf_token %}
                                         <input type="hidden" name="q" value="{{ busqueda }}">
-                                        <input type="hidden" name="estado" value="{{ estado_seleccionado }}">
-                                        <input type="hidden" name="visibilidad" value="{{ visibilidad_seleccionada }}">
-                                        {% if p.visible_en_catalogo %}
-                                            <button type="submit" class="btn btn-secondary" aria-label="Ocultar {{ p.nombre_producto }}">
-                                                Ocultar
-                                            </button>
-                                        {% else %}
-                                            <button type="submit" class="btn btn-primary" aria-label="Mostrar {{ p.nombre_producto }}">
-                                                Mostrar
-                                            </button>
-                                        {% endif %}
-                                    </form>
-
-                                    <form
-                                        method="post"
-                                        action="{% url 'cambiar_estado_producto' p.id %}"
-                                        onsubmit="return confirm('¿Deseas cambiar el estado de este producto?');"
-                                    >
-                                        {% csrf_token %}
-
                                         {% if p.estado_producto %}
                                             <button
                                                 type="submit"
                                                 class="btn btn-danger"
+                                                aria-label="Marcar {{ p.nombre_producto }} como no disponible"
                                             >
-                                                Desactivar
+                                                Marcar no disponible
                                             </button>
                                         {% else %}
                                             <button
                                                 type="submit"
                                                 class="btn btn-primary"
+                                                aria-label="Marcar {{ p.nombre_producto }} como disponible"
                                             >
-                                                Reactivar
+                                                Marcar disponible
                                             </button>
                                         {% endif %}
 
@@ -247,7 +202,7 @@
 
                     <tr>
                         <td
-                            colspan="{% if puede_editar %}8{% else %}7{% endif %}"
+                            colspan="{% if puede_editar %}7{% else %}6{% endif %}"
                             style="text-align:center; color:var(--muted); padding:25px;"
                         >
                             No se encontraron productos.

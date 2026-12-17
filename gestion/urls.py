@@ -33,9 +33,4 @@ urlpatterns = [
     path('catalogo/nuevo/', views_catalogo.crear_producto, name='crear_producto'),
     path('catalogo/<int:menu_id>/editar/', views_catalogo.editar_producto, name='editar_producto'),
     path('catalogo/<int:menu_id>/estado/', views_catalogo.cambiar_estado_producto, name='cambiar_estado_producto'),
-    path(
-        'catalogo/<int:menu_id>/visibilidad/',
-        views_catalogo.cambiar_visibilidad_producto,
-        name='cambiar_visibilidad_producto',
-    ),
 ]

@@ -31,7 +31,6 @@ class Menu(models.Model):
     descripcion = models.TextField(blank=True)
     precio_unitario = models.PositiveIntegerField()
     estado_producto = models.BooleanField(default=True)
-    visible_en_catalogo = models.BooleanField(default=True)
 
     def __str__(self):
         return f"{self.nombre_producto} (${self.precio_unitario:,})"
